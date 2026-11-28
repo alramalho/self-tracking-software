@@ -87,3 +87,23 @@ export const useSession = () => ({});
 export const useUser = () => ({});
 export const useDemoAchievement = () => ({ setDemoAchievementType: () => {} });
 export const useUpgrade = () => ({ setShowUpgradePopover: () => {} });
+
+// A realistic inbox: two unread (reaction, photo), three seen (coach, comment, older reaction), one dismissed.
+const ago = (minutes: number) => new Date(Date.now() - minutes * 60000);
+const face = "/images/coaches/helly/01_neutral.png";
+const inbox = [
+  { id: "n-reaction", type: "INFO", status: "PROCESSED", title: "", message: "@liocas reacted to your activity with 🚀", createdAt: ago(4), relatedData: { activityEntryId: "e1", reactorPicture: face, reactorName: "Lia Borges", reactorUsername: "liocas" } },
+  { id: "n-photo", type: "INFO", status: "PROCESSED", title: "hey Alex 👋", message: "@liocas added photos to 🏋️ gym strength training 📸", createdAt: ago(95), relatedData: { activityEntryId: "e1", userPicture: face, userName: "Lia Borges", userUsername: "liocas" } },
+  { id: "n-coach", type: "COACH", status: "OPENED", title: "", message: "Two runs left this week — Thursday still works?", createdAt: ago(60 * 20), relatedData: null },
+  { id: "n-comment", type: "INFO", status: "OPENED", title: "", message: '@sam commented on your 🏃 Running: "Great pace!"', createdAt: ago(60 * 50), relatedData: { activityEntryId: "e1", commenterName: "Sam", commenterUsername: "sam" } },
+  { id: "n-old", type: "INFO", status: "OPENED", title: "", message: "@liocas reacted to your activity with 🔥", createdAt: ago(60 * 24 * 9), relatedData: { activityEntryId: "e1", reactorPicture: face, reactorName: "Lia Borges", reactorUsername: "liocas" } },
+  { id: "n-dismissed", type: "INFO", status: "CONCLUDED", title: "", message: "Dismissed notice", createdAt: ago(10), relatedData: null },
+];
+const markNotificationAsOpened = async (ids: string[]) => {
+  requests.push({ method: "POST", url: "/notifications/mark-notifications-opened", body: { notification_ids: ids } });
+};
+export const useDataNotifications = () => ({
+  notifications: new URLSearchParams(location.search).get("inbox") === "empty" ? [] : inbox,
+  isLoadingNotifications: false,
+  markNotificationAsOpened,
+});

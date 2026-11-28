@@ -11,6 +11,7 @@ export default defineConfig({
     alias: [
       { find: /^@\/api$/, replacement: fixture },
       { find: /^@\/contexts\/plans$/, replacement: fixture },
+      { find: /^@\/contexts\/notifications$/, replacement: fixture },
       { find: /^@\/contexts\/activities\/useActivities$/, replacement: fixture },
       { find: /^@\/contexts\/metrics$/, replacement: fixture },
       { find: /^@\/contexts\/users$/, replacement: fixture },

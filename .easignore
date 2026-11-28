@@ -40,5 +40,6 @@
 !/packages/prisma/reactions.ts
 !/packages/prisma/activity-duplicates.ts
 !/packages/prisma/home-todo
+!/packages/prisma/notifications
 
 !/packages/prisma/follow-through

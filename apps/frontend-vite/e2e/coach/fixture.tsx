@@ -1,5 +1,5 @@
 // Renders the real web components for the Coach tab change with illustrative data, for screenshots.
-// Open /e2e/coach/?view=coach|plan|home|profile|settings and add &theme=dark for dark mode.
+// Open /e2e/coach/?view=coach|plan|home|profile|settings|notifications (&inbox=empty) and add &theme=dark for dark mode.
 import { createRoot } from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
@@ -16,6 +16,7 @@ import { HomeTodo } from "../../src/components/home-todo/HomeTodo";
 import { CheckinsCard } from "../../src/components/profile/CheckinsCard";
 import ProfileSettingsPopover, { type ActiveView } from "../../src/components/profile/ProfileSettingsPopover";
 import { Route as CoachRoute } from "../../src/routes/coach";
+import Notifications from "../../src/components/Notifications";
 import { plans } from "./data";
 import "../../src/index.css";
 
@@ -50,6 +51,13 @@ const Profile = () => (
   </div>
 );
 
+const NotificationsView = () => (
+  <div className="flex flex-col gap-4 p-4">
+    <h1 className="text-2xl font-bold">Notifications</h1>
+    <Notifications />
+  </div>
+);
+
 const Settings = () => (
   <ProfileSettingsPopover
     open
@@ -67,13 +75,14 @@ const router = createRouter({
     route("/plans", Plan),
     route("/", Home),
     route("/profile/$username", Profile),
+    route("/notifications", NotificationsView),
     route("/message-ai"),
     route("/add"),
     route("/insights/dashboard"),
     route("/edit-plan/$planId"),
   ]),
   history: createMemoryHistory({
-    initialEntries: [view === "plan" ? "/plans" : view === "home" ? "/" : view === "profile" ? "/profile/alex" : "/coach"],
+    initialEntries: [view === "notifications" ? "/notifications" : view === "plan" ? "/plans" : view === "home" ? "/" : view === "profile" ? "/profile/alex" : "/coach"],
   }),
 });
 
