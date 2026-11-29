@@ -7,6 +7,9 @@ const longReply =
 const attentionItem = {
   dedupeKey: "fitness-ending",
   kind: "SPECIFIC_SCHEDULE_ENDING",
+  planIds: ["fitness"],
+  planGoal: "Exercise regularly",
+  planEmoji: "💪",
   title: "Schedule ending",
   message: "Your plan has no sessions after this week.",
   facts: [],
@@ -77,6 +80,11 @@ for (const theme of ["DARK", "LIGHT"])
     await page
       .getByRole("button", { name: /1 plan update needs attention/ })
       .click();
+    // The island opens a drawer to continue the plan; asking in this chat is the backup.
+    await expect(page.getByTestId("attention-continue")).toBeVisible();
+    await page.waitForTimeout(900);
+    await page.screenshot({ path: `test-results/coach-chrome-${theme}-drawer.png` });
+    await page.getByTestId("attention-ask-here").click();
     await expect(page.getByLabel("Message", { exact: true })).toHaveValue(
       attentionItem.primaryAction.prompt,
     );

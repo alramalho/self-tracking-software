@@ -15,7 +15,7 @@ export const attentionLabel = (count: number) =>
     : `${count} plan updates need attention`;
 
 // A notification-style pill floating over the top of the thread. Tapping it
-// drafts the coach prompt; it takes no space from the conversation.
+// opens a drawer to continue the plan; it takes no space from the conversation.
 export function AttentionIsland({ count, top, onPress }: AttentionIslandProps) {
   const c = useColors();
   const label = attentionLabel(count);
@@ -33,7 +33,7 @@ export function AttentionIsland({ count, top, onPress }: AttentionIslandProps) {
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={label}
-        accessibilityHint="Drafts a message asking the coach to review it"
+        accessibilityHint="Opens the plans that need their next sessions"
         onPress={onPress}
         style={({ pressed }) => ({
           flexDirection: "row",

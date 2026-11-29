@@ -1,7 +1,8 @@
-import { useReducedMotion } from "react-native-reanimated";
+import Animated, { FadeIn, FadeInUp, useReducedMotion } from "react-native-reanimated";
 import { IconButton } from "./IconButton";
 import { ConversationHeader } from "./chrome/ConversationHeader";
 import { AttentionIsland } from "./chrome/AttentionIsland";
+import { AttentionDrawer } from "@/features/coach/continue/AttentionDrawer";
 import { Fade } from "./chrome/Fade";
 import { useKeyboardVisible } from "./chrome/useKeyboardVisible";
 import { useEffect, useRef, useState } from "react";
@@ -13,7 +14,6 @@ import {
   Keyboard,
   Platform,
   Pressable,
-  RefreshControl,
   StyleSheet,
   TextInput,
   View,
@@ -119,16 +119,12 @@ export function Conversation({ id }: ConversationProps) {
   const [attachmentError, setAttachmentError] = useState<unknown>();
   const [picking, setPicking] = useState(false);
   const list = useRef<FlatList<Message>>(null);
-  const nearBottom = useRef(true);
-  // FlatList.scrollToEnd trusts item measurements that can lag behind layout,
-  // so scroll to the measured content height instead.
-  const contentHeight = useRef(0);
-  const viewportHeight = useRef(0);
+  // The thread is an inverted list: offset 0 is the newest message, so it opens at the bottom with
+  // nothing to measure or scroll, and older messages load upward without moving the view.
   const scrollToLatest = (animated = false) =>
-    list.current?.scrollToOffset({
-      offset: Math.max(0, contentHeight.current - viewportHeight.current),
-      animated,
-    });
+    list.current?.scrollToOffset({ offset: 0, animated });
+  // Ids already on screen. The first load fades in from the newest up; later arrivals fade in alone.
+  const known = useRef<Set<string> | null>(null);
   const [showLatest, setShowLatest] = useState(false);
   const reducedMotion = useReducedMotion();
   const [inputHeight, setInputHeight] = useState(40);
@@ -138,12 +134,14 @@ export function Conversation({ id }: ConversationProps) {
   const blockUser = useBlockUser();
   // Hide the island once its current items have been drafted into the composer.
   const [draftedAttention, setDraftedAttention] = useState<string>();
+  // Tapping the island opens a drawer to continue the plan; it stays until that's done.
+  const [attentionOpen, setAttentionOpen] = useState(false);
   // The header and composer float over the thread, which pads itself by their heights.
   const [headerHeight, setHeaderHeight] = useState(0);
   const [dockHeight, setDockHeight] = useState(0);
   const mutation = useMutation({
     mutationFn: async () => {
-      nearBottom.current = true;
+      scrollToLatest(!reducedMotion);
       const content = text.trim();
       const source = editing;
       const attachments = images;
@@ -248,19 +246,37 @@ export function Conversation({ id }: ConversationProps) {
   const visibleMessages = messages.filter(
     (m) => m.role !== "SYSTEM" || !!m.coachAttentionItems?.length,
   );
+  // Newest first, for the inverted list.
+  const thread = [...visibleMessages].reverse();
+  const loaded = !!query.data;
+  const intro = loaded && known.current === null;
+  const arrived = new Set(
+    known.current ? thread.filter((m) => !known.current!.has(m.id)).map((m) => m.id) : [],
+  );
+  useEffect(() => {
+    if (!loaded) return;
+    known.current ??= new Set();
+    for (const m of thread) known.current.add(m.id);
+  });
+  const entering = (m: Message, index: number) => {
+    if (reducedMotion) return undefined;
+    const id = m.id;
+    // The screen's first messages rise in one after another, newest first, like a stack being dealt.
+    if (intro && index < 12) return FadeInUp.duration(320).delay(index * 45);
+    // A sent message shows at once as "pending"; its saved copy replaces it without a second fade.
+    if (arrived.has(id) && (m.role !== "USER" || id === "pending-message")) return FadeIn.duration(220);
+    return undefined;
+  };
   const focusRequestedMessage = () => {
     if (!params.messageId || focusedMessage.current === params.messageId) return false;
-    const index = visibleMessages.findIndex(m => m.id === params.messageId);
+    const index = thread.findIndex(m => m.id === params.messageId);
     if (index < 0) return false;
-    nearBottom.current = false;
-    list.current?.scrollToIndex({ index, animated: false, viewPosition: 0.2 });
+    list.current?.scrollToIndex({ index, animated: false, viewPosition: 0.8 });
     return true;
   };
-  // Measuring the floating chrome changes the thread's padding after the first scroll.
   useEffect(() => {
-    if (nearBottom.current && !focusRequestedMessage())
-      requestAnimationFrame(() => scrollToLatest());
-  }, [headerHeight, dockHeight]);
+    if (loaded) requestAnimationFrame(() => focusRequestedMessage());
+  }, [loaded, params.messageId]);
   useEffect(() => { setSelectedPlan(params.planId ?? ""); focusedMessage.current = undefined; }, [params.planId, params.messageId]);
   useEffect(() => {
     if (!coach || !focused) return;
@@ -358,69 +374,46 @@ export function Conversation({ id }: ConversationProps) {
             ref={list}
             testID="conversation-messages"
             style={{ flex: 1 }}
-            onLayout={(event) => {
-              viewportHeight.current = event.nativeEvent.layout.height;
-              if (focusRequestedMessage()) return;
-              if (nearBottom.current)
-                requestAnimationFrame(() => scrollToLatest());
-            }}
-            data={visibleMessages}
-            onContentSizeChange={(_, height) => {
-              contentHeight.current = height;
-              if (focusRequestedMessage()) return;
-              if (nearBottom.current) scrollToLatest();
-            }}
-            onScroll={({ nativeEvent: e }) => {
-              nearBottom.current =
-                e.contentSize.height -
-                  e.layoutMeasurement.height -
-                  e.contentOffset.y <
-                100;
-              setShowLatest(!nearBottom.current);
-            }}
+            inverted
+            data={thread}
+            onScroll={({ nativeEvent: e }) => setShowLatest(e.contentOffset.y > 100)}
             scrollEventThrottle={100}
             keyExtractor={(m) => m.id}
             onScrollToIndexFailed={({ index, averageItemLength }) => {
               list.current?.scrollToOffset({ offset: averageItemLength * index, animated: false });
-              requestAnimationFrame(() => list.current?.scrollToIndex({ index, animated: false, viewPosition: 0.2 }));
+              requestAnimationFrame(() => list.current?.scrollToIndex({ index, animated: false, viewPosition: 0.8 }));
             }}
+            // Enough of the thread to fill the screen in one pass, so nothing pops in while it settles.
+            initialNumToRender={14}
+            maxToRenderPerBatch={10}
             keyboardShouldPersistTaps="handled"
             keyboardDismissMode="interactive"
-            contentContainerStyle={{
-              paddingHorizontal: 16,
-              paddingTop: headerHeight + (showAttention ? 64 : 12),
-              gap: 20,
-            }}
-            ListHeaderComponent={
-              <Status
-                loading={chats.isPending || query.isPending}
-                error={chats.error ?? query.error}
-                retry={() => {
-                  void chats.refetch();
-                  void query.refetch();
-                }}
-              />
-            }
+            // Inverted: the header component sits at the bottom and the footer at the top.
+            contentContainerStyle={{ paddingHorizontal: 16, gap: 20 }}
             // Room for the floating composer, so the newest message rests above it.
-            ListFooterComponent={<View style={{ height: dockHeight }} />}
+            ListHeaderComponent={<View style={{ height: dockHeight }} />}
+            ListFooterComponent={
+              <View style={{ paddingTop: headerHeight + (showAttention ? 64 : 12) }}>
+                <Status
+                  loading={chats.isPending || query.isPending}
+                  error={chats.error ?? query.error}
+                  retry={() => {
+                    void chats.refetch();
+                    void query.refetch();
+                  }}
+                />
+              </View>
+            }
             onViewableItemsChanged={markVisible}
             viewabilityConfig={{
               itemVisiblePercentThreshold: 60,
               minimumViewTime: 600,
             }}
-            refreshControl={
-              <RefreshControl
-                refreshing={query.isRefetching}
-                onRefresh={() => void query.refetch()}
-                tintColor={c.accent}
-              />
-            }
             renderItem={({ item, index }) => (
-              <View style={{ gap: 12 }}>
-                {(!visibleMessages[index - 1] ||
-                  new Date(
-                    visibleMessages[index - 1].createdAt,
-                  ).toDateString() !==
+              <Animated.View entering={entering(item, index)} style={{ gap: 12 }}>
+                {/* The day label goes above the first message of each day (the next item, older). */}
+                {(!thread[index + 1] ||
+                  new Date(thread[index + 1].createdAt).toDateString() !==
                     new Date(item.createdAt).toDateString()) && (
                   <Text
                     style={{
@@ -461,7 +454,7 @@ export function Conversation({ id }: ConversationProps) {
                       : undefined
                   }
                 />
-              </View>
+              </Animated.View>
             )}
           />
           {showLatest && (
@@ -496,12 +489,18 @@ export function Conversation({ id }: ConversationProps) {
             <AttentionIsland
               count={attention.data!.length}
               top={headerHeight + 8}
-              onPress={() => {
-                setText(attention.data![0].primaryAction.prompt);
-                setDraftedAttention(attentionKey);
-              }}
+              onPress={() => setAttentionOpen(true)}
             />
           )}
+          <AttentionDrawer
+            items={attention.data ?? []}
+            visible={attentionOpen && !!attention.data?.length}
+            onClose={() => setAttentionOpen(false)}
+            onAskHere={(prompt) => {
+              setText(prompt);
+              setDraftedAttention(attentionKey);
+            }}
+          />
           <View
             style={{ position: "absolute", top: 0, left: 0, right: 0 }}
             pointerEvents="box-none"

@@ -26,7 +26,9 @@ export function SessionDetail({ session, activity }: SessionDetailProps) {
 }
 
 // The old preview, kept: two calendar weeks, tap a day to open it. Rest days open too.
-export function TwoWeeks({ sessions, activity, startDate }: TwoWeeksProps) {
+export function TwoWeeks({ sessions, activity, activities, startDate }: TwoWeeksProps) {
+  // A plan with several activities shows each session with its own.
+  const of = (s: (typeof sessions)[number]) => activities?.[s.activity] ?? activity;
   const c = useColors();
   const first = sessions[0]?.date ?? startDate;
   const [day, setDay] = useState(first);
@@ -70,7 +72,7 @@ export function TwoWeeks({ sessions, activity, startDate }: TwoWeeksProps) {
                     <Text style={{ color: c.text, fontSize: 15, fontWeight: "700" }}>{dayNumber(d)}</Text>
                     {here.map((s, n) => (
                       <Text key={n} style={{ color: c.text, fontSize: 12 }}>
-                        {activity.emoji}
+                        {of(s).emoji}
                         {s.quantity}
                       </Text>
                     ))}
@@ -82,7 +84,7 @@ export function TwoWeeks({ sessions, activity, startDate }: TwoWeeksProps) {
         );
       })}
       {selected.length ? (
-        selected.map((s, i) => <SessionDetail key={i} session={s} activity={activity} />)
+        selected.map((s, i) => <SessionDetail key={i} session={s} activity={of(s)} />)
       ) : (
         <View testID="rest-day" style={{ padding: 18, borderRadius: 18, backgroundColor: c.card, gap: 2 }}>
           <Text style={{ color: c.text, fontSize: 18, fontWeight: "700" }}>Rest day</Text>

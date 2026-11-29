@@ -27,6 +27,8 @@ export interface RouteCardProps {
 export interface TwoWeeksProps {
   sessions: DesignSession[];
   activity: DesignActivity;
+  /** By session.activity, for plans with more than one activity; `activity` is the fallback. */
+  activities?: Record<string, DesignActivity>;
   startDate: string;
 }
 

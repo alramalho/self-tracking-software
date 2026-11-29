@@ -54,6 +54,7 @@ import { monitoringState } from "../services/coach/monitoring/model";
 import { answerNudge } from "../services/coach/monitoring/requests";
 import { caughtUp, endQuiet, talkTurn } from "../services/coach/talk/service";
 import { talkRequestSchema } from "../services/coach/talk/schema";
+import { designContinuation } from "../services/coach/continue/service";
 import { pausePlanUntil } from "../services/coach/talk/pause";
 import { onboardingNotificationService } from "../services/onboardingNotificationService";
 
@@ -139,6 +140,29 @@ router.post(
   handle(async (req, res) =>
     res.json(await talkTurn(req.user!.id, String(req.params.planId), talkRequestSchema.parse(req.body))),
   ),
+);
+// "Continue my plan" from the Coach tab: the next two weeks, designed now, accepted in the same screen.
+router.post(
+  "/plans/:planId/continue",
+  requireAiAllowance,
+  rateLimit({
+    windowMs: 60000,
+    max: 6,
+    keyGenerator: (req) => (req as AuthenticatedRequest).user!.id,
+    standardHeaders: true,
+    legacyHeaders: false,
+  }),
+  handle(async (req, res) => {
+    const body = z
+      .object({ feedback: z.string().trim().max(1000).nullish(), replaces: z.string().max(64).nullish() })
+      .parse(req.body ?? {});
+    res.json(
+      await designContinuation(req.user!.id, String(req.params.planId), {
+        feedback: body.feedback ?? null,
+        replaces: body.replaces ?? null,
+      }),
+    );
+  }),
 );
 // "Yes, log it" on a gone-quiet alert: they logged what they'd done, so the alert is answered for the week.
 router.post("/plans/:planId/caught-up", handle(async (req, res) => {

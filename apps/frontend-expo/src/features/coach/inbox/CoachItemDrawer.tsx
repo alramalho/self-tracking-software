@@ -14,6 +14,7 @@ import type { VoiceLogCatchUp, VoiceLogFollowUp } from "@/features/voice-log/typ
 import { MISS_REASONS } from "@/features/timeline/home-cards/miss-reasons";
 import type { TalkReason } from "../talk/types";
 import { alertFact } from "../model";
+import { canContinue, openPlanContinue } from "../continue/open";
 import type { CoachChatOpening, CoachItem, CoachItemDrawerProps } from "../types";
 
 /** One coach item, opened: a centered title and one fact, the answers as options, one main button. */
@@ -170,11 +171,23 @@ export function CoachItemDrawer({ item, onClose, onCheckIn }: CoachItemDrawerPro
                 },
               ]}
             />
-            <DrawerButton
-              label={`Update with ${coach.name}`}
-              busy={talk.isPending}
-              onPress={() => talk.mutate({ prompt: attention.primaryAction.prompt, planId: attention.planIds[0] })}
-            />
+            {canContinue(attention) ? (
+              // Continued full screen, like Talk to coach; the chat keeps a copy as the backup.
+              <DrawerButton
+                testID="coach-continue-plan"
+                label="Plan next two weeks"
+                onPress={() => {
+                  onClose();
+                  openPlanContinue(attention);
+                }}
+              />
+            ) : (
+              <DrawerButton
+                label={`Update with ${coach.name}`}
+                busy={talk.isPending}
+                onPress={() => talk.mutate({ prompt: attention.primaryAction.prompt, planId: attention.planIds[0] })}
+              />
+            )}
           </>
         );
       }

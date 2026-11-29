@@ -10,9 +10,13 @@ type CoachPlan = ScheduledCoachInput["plans"][number];
 type Outline = WindowInput["outline"];
 
 /** Plans made by the onboarding carry their road. A chat-made outcome plan gets a plain one from its own sessions. */
-function outlineOf(plan: CoachPlan): Outline | null {
+export function outlineOf(
+  plan: Pick<CoachPlan, "outline" | "orientation" | "sessions" | "createdAt" | "finishingDate">,
+  anyOrientation = false,
+): Outline | null {
   if (plan.outline) return plan.outline as unknown as Outline;
-  if (plan.orientation !== "OUTCOME" || !plan.sessions.length) return null;
+  // "Continue my plan" from the Coach tab works for any plan with dated sessions to extend.
+  if ((!anyOrientation && plan.orientation !== "OUTCOME") || !plan.sessions.length) return null;
   const perWeek = new Map<string, Set<string>>();
   for (const s of plan.sessions) {
     const day = s.date.toISOString().slice(0, 10);
