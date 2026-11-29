@@ -14,7 +14,7 @@ import type { VoiceLogCatchUp, VoiceLogFollowUp } from "@/features/voice-log/typ
 import { MISS_REASONS } from "@/features/timeline/home-cards/miss-reasons";
 import type { TalkReason } from "../talk/types";
 import { alertFact } from "../model";
-import { canContinue, openPlanContinue } from "../continue/open";
+import { canContinue, openPlanContinue, prefetchContinuation } from "../continue/open";
 import type { CoachChatOpening, CoachItem, CoachItemDrawerProps } from "../types";
 
 /** One coach item, opened: a centered title and one fact, the answers as options, one main button. */
@@ -159,6 +159,8 @@ export function CoachItemDrawer({ item, onClose, onCheckIn }: CoachItemDrawerPro
       }
       case "attention": {
         const { attention } = it;
+        // A design takes the coach a while: it starts now, while they read the drawer.
+        prefetchContinuation(client, attention);
         return (
           <>
             <DrawerHeader emoji={it.emoji} title={attention.title} subtitle={attention.planGoal} />

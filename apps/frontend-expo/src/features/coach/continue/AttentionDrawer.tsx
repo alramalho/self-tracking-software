@@ -6,7 +6,7 @@ import { api } from "@/data/api";
 import { useCurrentUser } from "@/data/queries";
 import { coachIdentity } from "@/features/messages/coach";
 import type { CoachAttentionItem } from "@/features/messages/types";
-import { canContinue, openPlanContinue } from "./open";
+import { canContinue, openPlanContinue, prefetchContinuation } from "./open";
 import type { AttentionDrawerProps } from "./drawer-types";
 
 /**
@@ -28,6 +28,10 @@ export function AttentionDrawer({ items, visible, onClose, onAskHere }: Attentio
     },
   });
   const item = picked ?? (items.length === 1 ? items[0] : undefined);
+  useEffect(() => {
+    if (visible && item) prefetchContinuation(client, item);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [visible, item?.dedupeKey]);
   const go = (it: CoachAttentionItem) => {
     onClose();
     if (canContinue(it)) openPlanContinue(it);

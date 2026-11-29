@@ -56,7 +56,8 @@ for (const theme of ["LIGHT", "DARK"])
     await page.route("**/follow-through/plans/fitness/continue", async (route) => {
       const body = route.request().postDataJSON();
       designs.push(body);
-      await new Promise((r) => setTimeout(r, 400));
+      // Long enough that the screen opens before the prefetched design lands.
+      await new Promise((r) => setTimeout(r, 2500));
       await route.fulfill({
         json: body.feedback
           ? design("design-2", "Shorter weekday runs, the long one stays on Saturday.")

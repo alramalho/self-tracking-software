@@ -340,6 +340,15 @@ export async function designOptions(
  * `replaceUpcoming` (used after a hard week) starts today and swaps the upcoming uncompleted sessions;
  * otherwise the window starts after the last designed day.
  */
+/** The activity a session names: its id, else a title match, else the plan's only activity. */
+export function activityIdFor(named: string, activities: { id: string; title: string }[]) {
+  if (activities.some((a) => a.id === named)) return named;
+  const plain = (text: string) => text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+  const byTitle = activities.find((a) => plain(a.title) === plain(named));
+  if (byTitle) return byTitle.id;
+  return activities.length === 1 ? activities[0]!.id : named;
+}
+
 export async function extendWindow(
   input: WindowInput & { replaceUpcoming: boolean },
   generate: ObjectGenerator = gatewayGenerator,
@@ -393,6 +402,8 @@ export async function extendWindow(
       }
       const usage = result.usage;
       calls.push(usage);
+      // Models often write the activity's title where its id belongs; that alone cost a whole retry.
+      result.object.sessions = result.object.sessions.map((s) => ({ ...s, activity: activityIdFor(s.activity, input.activities) }));
       const problems = validateSessions(result.object.sessions, {
         activities: input.activities.map((a) => ({ key: a.id, measure: a.measure })),
         windowStart,

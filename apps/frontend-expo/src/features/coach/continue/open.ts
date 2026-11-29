@@ -1,4 +1,6 @@
 import { router } from "expo-router";
+import type { QueryClient } from "@tanstack/react-query";
+import { continuationQuery } from "./service";
 
 interface Continuable {
   kind: string;
@@ -11,3 +13,8 @@ export const canContinue = (item: Continuable) => item.kind !== "PLAN_PAST_END_D
 
 export const openPlanContinue = (item: Continuable) =>
   router.push({ pathname: "/plan-continue", params: { planId: item.planIds[0]!, prompt: item.primaryAction.prompt } });
+
+/** Starts the design as soon as the drawer shows the item, so the full screen mostly finds it ready. */
+export const prefetchContinuation = (client: QueryClient, item: Continuable) => {
+  if (canContinue(item)) void client.prefetchQuery(continuationQuery(item.planIds[0]!));
+};

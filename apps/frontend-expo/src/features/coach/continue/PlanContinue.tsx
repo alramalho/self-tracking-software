@@ -3,7 +3,7 @@ import { ActivityIndicator, Pressable } from "react-native";
 import { Image } from "expo-image";
 import { useReducedMotion } from "react-native-reanimated";
 import { router } from "expo-router";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Text } from "@/components/typography/Text";
 import { Status, useColors } from "@/components/ui";
 import { useCurrentUser, usePlan } from "@/data/queries";
@@ -16,11 +16,17 @@ import { coachIdentity } from "@/features/messages/coach";
 import { latestCoachChat } from "@/features/messages/service";
 import { hellyThumbsUp } from "@/features/coach/avatar";
 import { dayLabel } from "../talk/service";
-import { acceptContinuation, designContinuation, previewOf } from "./service";
+import { acceptContinuation, continuationQuery, designContinuation, previewOf } from "./service";
 import type { PlanContinuation, PlanContinueProps } from "./types";
 
-// What the coach is doing while it designs, a line at a time (a design takes a while).
-const WORKING = ["Looking at what you did", "Checking where the plan goes next", "Laying out two weeks"];
+// What the coach is doing while it designs, a line at a time (a design takes 25–50 s).
+const WORKING = [
+  "Looking at what you did",
+  "Checking where the plan goes next",
+  "Laying out two weeks",
+  "Keeping the load steady",
+  "Almost there",
+];
 
 /**
  * Continue a plan whose dated sessions run out: the coach designs the next two weeks here, full screen
@@ -33,10 +39,14 @@ export function PlanContinue({ planId, prompt }: PlanContinueProps) {
   const coach = coachIdentity(personality);
   const reduced = useReducedMotion();
   const plan = usePlan(planId).data;
-  const [design, setDesign] = useState<PlanContinuation>();
+  // The drawer usually started this design already; a redesign replaces it in the same cache.
+  const first = useQuery(continuationQuery(planId));
+  const design = first.data;
+  const setDesign = (next: PlanContinuation) => client.setQueryData(continuationQuery(planId).queryKey, next);
   const [changing, setChanging] = useState(false);
   const [feedback, setFeedback] = useState("");
-  const [added, setAdded] = useState(false);
+  // The design that was added, kept here once the cached one is dropped.
+  const [added, setAdded] = useState<PlanContinuation | null>(null);
   const [working, setWorking] = useState(0);
   const make = useMutation({
     mutationFn: (body: { feedback?: string; replaces?: string }) => designContinuation(planId, body),
@@ -49,8 +59,10 @@ export function PlanContinue({ planId, prompt }: PlanContinueProps) {
   const accept = useMutation({
     mutationFn: () => acceptContinuation(design!.messageId),
     onSuccess: () => {
-      setAdded(true);
-      void client.invalidateQueries();
+      setAdded(design!);
+      // The plan, calendar and alerts refresh; the added design is gone, so a later continue designs anew.
+      client.removeQueries({ queryKey: ["plan-continue", planId] });
+      void client.invalidateQueries({ predicate: (q) => q.queryKey[0] !== "plan-continue" });
     },
   });
   const inChat = useMutation({
@@ -59,21 +71,18 @@ export function PlanContinue({ planId, prompt }: PlanContinueProps) {
       router.replace({ pathname: "/chat/[id]", params: { id: chat.id, type: "COACH", planId, ...(prompt ? { prompt } : {}) } });
     },
   });
+  const designing = make.isPending || first.isFetching;
   useEffect(() => {
-    make.mutate({});
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-  useEffect(() => {
-    if (!make.isPending) return;
+    if (!designing) return;
     setWorking(0);
-    const timer = setInterval(() => setWorking((n) => Math.min(n + 1, WORKING.length - 1)), 4000);
+    const timer = setInterval(() => setWorking((n) => Math.min(n + 1, WORKING.length - 1)), 7000);
     return () => clearInterval(timer);
-  }, [make.isPending]);
+  }, [designing]);
   const close = () => router.back();
-  const busy = make.isPending || accept.isPending || inChat.isPending;
+  const busy = designing || accept.isPending || inChat.isPending;
   const preview = design ? previewOf(design.sessions) : null;
-  const first = design?.sessions[0];
-  const step = added ? "added" : changing ? "change" : make.isPending ? "working" : design ? "design" : "failed";
+  const firstSession = (added ?? design)?.sessions[0];
+  const step = added ? "added" : changing ? "change" : designing ? "working" : design ? "design" : "failed";
   const cheering = added && personality !== "STRATEGIST" && !reduced;
   const muted = { color: c.muted, fontSize: 15 };
 
@@ -109,7 +118,7 @@ export function PlanContinue({ planId, prompt }: PlanContinueProps) {
           </>
         ) : step === "failed" ? (
           <>
-            <OnboardingButton label="Try again" onPress={() => make.mutate({})} />
+            <OnboardingButton label="Try again" onPress={() => void first.refetch()} />
             <Pressable accessibilityRole="button" disabled={busy} onPress={() => inChat.mutate()} style={{ alignItems: "center", paddingVertical: 6 }}>
               <Text style={muted}>Ask {coach.name} in chat instead</Text>
             </Pressable>
@@ -149,9 +158,9 @@ export function PlanContinue({ planId, prompt }: PlanContinueProps) {
             {design.summary}
           </Text>
         )}
-        {step === "added" && first && (
+        {step === "added" && firstSession && (
           <Text style={{ color: c.muted, fontSize: 17, lineHeight: 25, textAlign: "center" }}>
-            First up: {dayLabel(first.date)}, {first.title}. Planned through {dayLabel(design!.designedThrough)}.
+            First up: {dayLabel(firstSession.date)}, {firstSession.title}. Planned through {dayLabel(added!.designedThrough)}.
           </Text>
         )}
         {step === "design" && preview && (
@@ -182,7 +191,7 @@ export function PlanContinue({ planId, prompt }: PlanContinueProps) {
             style={{ minHeight: 120, borderRadius: 16, borderWidth: 1, borderColor: c.inputBorder, backgroundColor: c.card, padding: 18, fontSize: 17, lineHeight: 24, color: c.text }}
           />
         )}
-        <Status error={make.error ?? accept.error ?? inChat.error} />
+        <Status error={make.error ?? (design ? null : first.error) ?? accept.error ?? inChat.error} />
       </StepSequence>
     </InterviewFrame>
   );
