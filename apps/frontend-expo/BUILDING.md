@@ -63,6 +63,12 @@ The same file lists each shared `packages/prisma` module the app imports. When t
 - **Checks:** icon checked inside the IPA (`AppIcon60x60@2x.png`). Not run on a phone.
 - **Built** with `pnpm build:testflight .release/testflight-main-cf46b4ef/tracking.so.ipa` in worktree `tracking-glass-icon` (IPA moved to `tracking-so/apps/frontend-expo/.release/testflight-main-cf46b4ef/` after). IPA SHA-256 `d376bc8d54e732ce72a8a524495e321955f9447edbd61f52f84ffbc1103eb7bd`, build 295, no e2e token, production API. Delivery `04394aa6-ff57-4d96-8211-93d4e0a202c7` (altool crashed after "UPLOAD SUCCEEDED", as before). VALID, What to Test set, Friends & Family, beta review submitted; internal and external IN_BETA_TESTING.
 
+
+## TestFlight build 296 — plan creation fixes, November 29, 2026
+
+- Main `946ac53b` (295 plus this): "How many times a week?" opens at the count from the goal ("4 times a week") with "You said 4 times a week."; the plan keeps the short title from the goal read (applyFacts no longer overwrites it); paid members skip the four coach tour screens and get one "Start my plan" button; the backend no longer scores weeks from before a plan existed as missed (live image `preplan-weeks-20261129`).
+- **Checks:** Expo typecheck (only the existing `e2e/server.ts` error); web e2e onboarding-flow, outcome-onboarding, plan-confidence, plan-visibility pass (onboarding-visuals journey already stale); backend unit tests for pre-plan weeks. Not run on a phone or simulator.
+- **Built** with `pnpm build:testflight .release/testflight-main-946ac53b/tracking.so.ipa` in worktree `tracking-weekly-prefill`. IPA SHA-256 `d9c9a7210af48d39e78e704ab1c21da2967c7da18a3113365bfd053e6662a290`, build 296, production API. altool crashed after "UPLOAD SUCCEEDED", as before. VALID, What to Test set, Friends & Family, beta review submitted; internal and external IN_BETA_TESTING.
 ## TestFlight build 293 — chat day labels, plan changes bundle, November 29, 2026
 
 - Main `dc66c5cb` (292 plus this): chat day dividers read Today, Yesterday, the weekday within the last week, then "26 Nov" (year when it differs), shared with the web as `@tsw/prisma/chat-days` (web live from Vercel on `84c4aacb`). Backend only: accepting any plan change marks the other changes still waiting for that plan "replaced" and clears their Coach tab items and notifications (`settleAfterAccept`), image `plan-bundle-20261129` (FROM coach-continue-20261129, context deployment/tracking-plan-bundle-20261129, rollback.sh); the owner's leftover Sunday card was cleared with it.
