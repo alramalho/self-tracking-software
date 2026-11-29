@@ -1,4 +1,5 @@
 import { CoachToolCallsCard } from "@/components/CoachToolCallsCard";
+import { chatDayLabel, sameDay as isSameDay } from "@tsw/prisma/chat-days";
 import { CoachActionsCard } from "@/components/CoachActionsCard";
 import { MessageBubble, MessageMarkdown } from "@/components/MessageBubble";
 import { MessageFeedback } from "@/components/MessageFeedback";
@@ -53,27 +54,8 @@ interface VirtualCoachStarter {
   message: Message & { isVirtualCoachStarter: true };
 }
 
-// Helper to format relative dates for dividers
-function formatRelativeDate(date: Date): string {
-  const now = new Date();
-  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-  const messageDate = new Date(date.getFullYear(), date.getMonth(), date.getDate());
-  const diffDays = Math.floor((today.getTime() - messageDate.getTime()) / (1000 * 60 * 60 * 24));
-
-  if (diffDays === 0) return "Today";
-  if (diffDays === 1) return "Yesterday";
-
-  return format(messageDate, "d MMM yyyy");
-}
-
-// Helper to check if two dates are on the same day
-function isSameDay(date1: Date, date2: Date): boolean {
-  return (
-    date1.getFullYear() === date2.getFullYear() &&
-    date1.getMonth() === date2.getMonth() &&
-    date1.getDate() === date2.getDate()
-  );
-}
+// Day dividers: the same Today / Yesterday / weekday / date rule as the iPhone.
+const formatRelativeDate = (date: Date) => chatDayLabel(date);
 
 // Date divider component
 function DateDivider({ date }: { date: Date }) {

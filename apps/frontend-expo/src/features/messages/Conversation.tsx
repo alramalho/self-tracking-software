@@ -2,6 +2,7 @@ import Animated, { FadeIn, FadeInUp, useReducedMotion } from "react-native-reani
 import { IconButton } from "./IconButton";
 import { ConversationHeader } from "./chrome/ConversationHeader";
 import { AttentionIsland } from "./chrome/AttentionIsland";
+import { chatDayLabel } from "@tsw/prisma/chat-days";
 import { AttentionDrawer } from "@/features/coach/continue/AttentionDrawer";
 import { Fade } from "./chrome/Fade";
 import { useKeyboardVisible } from "./chrome/useKeyboardVisible";
@@ -423,10 +424,7 @@ export function Conversation({ id }: ConversationProps) {
                       fontWeight: "500",
                     }}
                   >
-                    {new Date(item.createdAt).toLocaleDateString([], {
-                      month: "short",
-                      day: "numeric",
-                    })}
+                    {chatDayLabel(item.createdAt)}
                   </Text>
                 )}
                 <MessageCard

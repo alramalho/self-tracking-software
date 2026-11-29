@@ -41,6 +41,7 @@
 !/packages/prisma/activity-duplicates.ts
 !/packages/prisma/home-todo
 !/packages/prisma/notifications
+!/packages/prisma/chat-days
 !/packages/prisma/emoji
 
 !/packages/prisma/follow-through
