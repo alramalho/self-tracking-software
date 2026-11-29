@@ -228,18 +228,16 @@ const AchievementPostCard: React.FC<AchievementPostCardProps> = ({
       // Check if we're adding reactions (to trigger confetti)
       const hasAddReactions = reactionsToModify.some(r => r.operation === "add");
 
-      await toast.promise(
-        modifyReactionsOnAchievement({
+      try {
+        await modifyReactionsOnAchievement({
           achievementPostId: achievementPost.id,
           userUsername: achievementPost.user.username || "",
           reactions: reactionsToModify,
-        }),
-        {
-          loading: "Updating reactions...",
-          success: "Reactions updated successfully!",
-          error: "Failed to update reactions.",
-        }
-      );
+        });
+      } catch {
+        toast.error("Failed to update reactions.");
+        return;
+      }
 
       // Trigger confetti only when reactions are successfully added
       if (hasAddReactions && jsConfettiRef.current) {
@@ -268,7 +266,7 @@ const AchievementPostCard: React.FC<AchievementPostCardProps> = ({
 
     pendingReactionsRef.current.timer = setTimeout(() => {
       processPendingReactions();
-    }, 2500);
+    }, 600);
   }, [processPendingReactions]);
 
   const queueReaction = useCallback(
@@ -496,6 +494,9 @@ const AchievementPostCard: React.FC<AchievementPostCardProps> = ({
                 onToggle={() => setShowEmojiPicker(!showEmojiPicker)}
                 onSelect={handleReactionClick}
                 variant="overlay"
+                selectedEmojis={Object.keys(reactions || {}).filter((emoji) =>
+                  reactions[emoji]?.includes(currentUserUsername || "")
+                )}
               />
             </div>
           </div>
@@ -544,15 +545,15 @@ const AchievementPostCard: React.FC<AchievementPostCardProps> = ({
                 onAddComment={(text) => {
                   setReplyToUsername(undefined); // Clear reply after submitting
                   return addCommentToAchievement({
-                    achievementPostId: achievementPost.id,
-                    userUsername: achievementPost.user.username || "",
+                  achievementPostId: achievementPost.id,
+                  userUsername: achievementPost.user.username || "",
                     text,
                   });
                 }}
                 onRemoveComment={(commentId) =>
                   removeCommentFromAchievement({
-                    achievementPostId: achievementPost.id,
-                    userUsername: achievementPost.user.username || "",
+                  achievementPostId: achievementPost.id,
+                  userUsername: achievementPost.user.username || "",
                     commentId,
                   })
                 }
@@ -578,8 +579,8 @@ const AchievementPostCard: React.FC<AchievementPostCardProps> = ({
             onAddComment={() => Promise.resolve()} // No input here
             onRemoveComment={(commentId) =>
               removeCommentFromAchievement({
-                achievementPostId: achievementPost.id,
-                userUsername: achievementPost.user.username || "",
+              achievementPostId: achievementPost.id,
+              userUsername: achievementPost.user.username || "",
                 commentId,
               })
             }

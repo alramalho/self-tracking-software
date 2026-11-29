@@ -20,6 +20,7 @@ import { CommentsSheet } from "./comments/CommentsSheet";
 import { ReactionBadges } from "./reactions/ReactionBadges";
 import { ReactionPicker } from "./reactions/ReactionPicker";
 import { entryReactions } from "./reactions/target";
+import { useFeedReactions } from "./reactions/useFeedReactions";
 import { PhotoGrid } from "./PhotoGrid";
 import { router } from "expo-router";
 import {
@@ -30,11 +31,10 @@ import {
   useColors,
   Panel,
   Sheet,
-  Status,
   s,
 } from "@/components/ui";
 import { dateLabel } from "@/core/dates";
-import { useAction, useCurrentUser, useProfile } from "@/data/queries";
+import { useCurrentUser, useProfile } from "@/data/queries";
 import { api } from "@/data/api";
 import type { ActivityEntry, Comment } from "@/core/types";
 import type { FeedCardProps } from "./types";
@@ -84,7 +84,7 @@ export function FeedCard({
   );
   const own = (entry?.userId ?? user?.id) === me.data?.id;
   const entryReacts = entry ? entryReactions(item, me.data?.id) : undefined;
-  const reactions = entryReacts?.reactions ?? post?.reactions ?? [];
+  const { reactions, selectedEmojis, react } = useFeedReactions(item);
   const canReact = !entry || entryReacts?.target?.userId !== me.data?.id;
 
   const base = entry
@@ -101,36 +101,10 @@ export function FeedCard({
     fullComments.data ?? entry?.comments ?? post?.comments ?? [];
   const commentCount =
     fullComments.data?.length ?? entry?._count?.comments ?? commentList.length;
-  const react = useAction(async (emoji: string) => {
-    if (!entryReacts) {
-      const operation = reactions.some(
-        (r) => r.emoji === emoji && (r.user?.id ?? r.userId) === me.data?.id,
-      )
-        ? "remove"
-        : "add";
-      return api.post(`${base}/modify-reactions`, {
-        reactions: [{ emoji, operation }],
-      });
-    }
-    const mine = entryReacts.mine(emoji);
-    const targets = mine.length ? mine : [entryReacts.target!];
-    const operation = mine.length ? "remove" : "add";
-    await Promise.all(
-      targets.map((target) =>
-        api.post(
-          `/activities/activity-entries/${target.id}/modify-reactions`,
-          { reactions: [{ emoji, operation }] },
-        ),
-      ),
-    );
-  });
   const photos = feedPhotos(item);
   const ownRows = [item, ...(item.sharedEntries ?? [])].filter(
     (row) => row.entry?.userId === me.data?.id,
   );
-  const selectedEmojis = reactions
-    .filter((r) => (r.user?.id ?? r.userId) === me.data?.id)
-    .map((r) => r.emoji);
   const reactionChips = (
     <ReactionBadges
       reactions={reactions}
@@ -174,8 +148,7 @@ export function FeedCard({
         </Pressable>
         {!photos.length && (
           <ReactionPicker
-            disabled={react.isPending}
-            onSelect={react.mutateAsync}
+            onSelect={react}
             selectedEmojis={selectedEmojis}
           />
         )}
@@ -249,8 +222,7 @@ export function FeedCard({
               >
                 <ReactionPicker
                   overlay
-                  disabled={react.isPending}
-                  onSelect={react.mutateAsync}
+                  onSelect={react}
                   selectedEmojis={selectedEmojis}
                 />
               </View>
@@ -449,7 +421,6 @@ export function FeedCard({
           )}
         </View>
       )}
-      <Status error={react.error} />
       {editing && (
         <EntryEditor entry={editing} onClose={() => setEditing(undefined)} />
       )}

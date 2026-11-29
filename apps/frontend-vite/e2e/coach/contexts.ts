@@ -53,7 +53,8 @@ export const useActivities = () => ({
 });
 export const useMetrics = () => ({ metrics, entries: metricEntries });
 const dark = new URLSearchParams(location.search).get("theme") === "dark";
-export const useCurrentUser = () => ({
+// One object for every render, like react-query gives, so effects keyed on it settle.
+const currentUserValue = {
   currentUser: {
     username: "alex",
     name: "Alex",
@@ -69,7 +70,8 @@ export const useCurrentUser = () => ({
   isUpdatingUser: false,
   deleteAccount: async () => {},
   isDeletingAccount: false,
-});
+};
+export const useCurrentUser = () => currentUserValue;
 export const useTheme = () => ({
   effectiveTheme: "blue",
   themeMode: dark ? "dark" : "light",

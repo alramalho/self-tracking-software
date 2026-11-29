@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from "react";
 import {
-  ActivityIndicator,
   Modal,
   Platform,
   Pressable,
@@ -9,16 +8,15 @@ import {
   View,
   useWindowDimensions,
 } from "react-native";
+import Animated, { ZoomIn, useReducedMotion } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { Settings2, Smile } from "lucide-react-native";
-import { errorMessage } from "@/data/api";
+import * as Haptics from "expo-haptics";
+import { Plus, Smile } from "lucide-react-native";
 import { useCurrentUser } from "@/data/queries";
 import { useColors } from "@/components/theme";
+import { EmojiPanel } from "./EmojiPanel";
 import { ReactionEmojiSheet } from "./ReactionEmojiSheet";
-import {
-  MAX_REACTION_EMOJIS,
-  normalizeReactionEmojis,
-} from "./types";
+import { MAX_REACTION_EMOJIS, normalizeReactionEmojis } from "./types";
 import type { ReactionAnchor, ReactionPickerProps } from "./types";
 
 const reactionButtonSize = 40;
@@ -28,6 +26,16 @@ const pickerWidth =
 const pickerHeight = 48;
 const gap = 8;
 
+type Open = { kind: "tray"; anchor: ReactionAnchor } | { kind: "all" };
+
+function tick() {
+  if (Platform.OS !== "web") void Haptics.selectionAsync().catch(() => {});
+}
+
+/**
+ * The smile button and its tray: your own emojis plus + for every emoji. It opens on the next
+ * frame (no system fade) and closes the moment you pick; the card shows the reaction at once.
+ */
 export function ReactionPicker({
   overlay = false,
   disabled,
@@ -38,15 +46,28 @@ export function ReactionPicker({
   const user = useCurrentUser();
   const insets = useSafeAreaInsets();
   const window = useWindowDimensions();
+  const reduced = useReducedMotion();
   const trigger = useRef<View>(null);
-  const [anchor, setAnchor] = useState<ReactionAnchor>();
-  const [error, setError] = useState<unknown>();
+  const [open, setOpen] = useState<Open>();
   const [customizing, setCustomizing] = useState(false);
-  // Only the reaction being saved waits; the rest of the tray stays usable.
-  const [pending, setPending] = useState<string[]>([]);
+  // iOS presents the customize sheet only once this modal has gone.
+  const editAfterClose = useRef(false);
   const reactions = normalizeReactionEmojis(user.data?.reactionEmojis);
-  const close = () => setAnchor(undefined);
-  useEffect(() => setAnchor(undefined), [window.width, window.height]);
+  const close = () => setOpen(undefined);
+  useEffect(() => setOpen(undefined), [window.width, window.height]);
+
+  const pick = (emoji: string) => {
+    tick();
+    close();
+    onSelect(emoji);
+  };
+  const editTray = () => {
+    if (Platform.OS === "ios") editAfterClose.current = true;
+    else setCustomizing(true);
+    close();
+  };
+
+  const anchor = open?.kind === "tray" ? open.anchor : undefined;
   const width = Math.min(
     pickerWidth,
     window.width - insets.left - insets.right - 16,
@@ -61,8 +82,9 @@ export function ReactionPicker({
         ),
       )
     : 0;
+  const above = !!anchor && anchor.y - pickerHeight - gap >= insets.top + gap;
   const top = anchor
-    ? anchor.y - pickerHeight - gap >= insets.top + gap
+    ? above
       ? anchor.y - pickerHeight - gap
       : Math.min(
           anchor.y + anchor.height + gap,
@@ -77,13 +99,13 @@ export function ReactionPicker({
         collapsable={false}
         accessibilityRole="button"
         accessibilityLabel="React"
-        accessibilityState={{ expanded: !!anchor, disabled }}
+        accessibilityState={{ expanded: !!open, disabled }}
         disabled={disabled}
+        onPressIn={tick}
         onPress={() =>
-          trigger.current?.measureInWindow((x, y, width, height) => {
-            setError(undefined);
-            setAnchor({ x, y, width, height });
-          })
+          trigger.current?.measureInWindow((x, y, width, height) =>
+            setOpen({ kind: "tray", anchor: { x, y, width, height } }),
+          )
         }
         style={[
           styles.trigger,
@@ -98,14 +120,27 @@ export function ReactionPicker({
       >
         <Smile size={24} color={c.text} />
       </Pressable>
-      {anchor && (
-        <Modal
-          transparent
-          animationType={Platform.OS === "web" ? "none" : "fade"}
-          statusBarTranslucent
-          navigationBarTranslucent
-          onRequestClose={close}
-        >
+      <Modal
+        visible={!!open}
+        transparent
+        animationType="none"
+        statusBarTranslucent
+        navigationBarTranslucent
+        onRequestClose={close}
+        onDismiss={() => {
+          if (!editAfterClose.current) return;
+          editAfterClose.current = false;
+          setCustomizing(true);
+        }}
+      >
+        {open?.kind === "all" ? (
+          <EmojiPanel
+            selectedEmojis={selectedEmojis}
+            onPick={pick}
+            onEditTray={editTray}
+            onClose={close}
+          />
+        ) : (
           <View
             style={styles.screen}
             accessibilityViewIsModal
@@ -118,114 +153,76 @@ export function ReactionPicker({
               onPress={close}
               style={StyleSheet.absoluteFill}
             />
-            <View
-              testID="reaction-picker"
-              style={[
-                styles.picker,
-                {
-                  left,
-                  top,
-                  width,
-                  backgroundColor: overlay ? "rgba(255,255,255,0.86)" : "#fff",
-                  borderColor: overlay
-                    ? "rgba(255,255,255,0.2)"
-                    : "rgba(128,128,128,0.2)",
-                },
-              ]}
-            >
-              <View style={styles.pickerRow}>
-                {reactions.map((emoji) => {
-                  const saving = pending.includes(emoji);
-                  return (
+            {anchor && (
+              <Animated.View
+                testID="reaction-picker"
+                entering={
+                  reduced
+                    ? undefined
+                    : ZoomIn.springify().damping(18).stiffness(420).mass(0.6)
+                }
+                style={[
+                  styles.picker,
+                  {
+                    left,
+                    top,
+                    width,
+                    transformOrigin: above ? "right bottom" : "right top",
+                    backgroundColor: overlay ? "rgba(255,255,255,0.86)" : "#fff",
+                    borderColor: overlay
+                      ? "rgba(255,255,255,0.2)"
+                      : "rgba(128,128,128,0.2)",
+                  },
+                ]}
+              >
+                <View style={styles.pickerRow}>
+                  {reactions.map((emoji) => {
+                    const selected = selectedEmojis.includes(emoji);
+                    return (
+                      <Pressable
+                        key={emoji}
+                        accessibilityRole="button"
+                        accessibilityLabel={emoji}
+                        accessibilityState={{ selected }}
+                        onPress={() => pick(emoji)}
+                        style={({ pressed }) => [
+                          styles.emojiButton,
+                          {
+                            width: buttonWidth,
+                            borderRadius: 22,
+                            backgroundColor: selected
+                              ? `${c.accent}40`
+                              : "transparent",
+                            transform: [{ scale: pressed ? 1.25 : 1 }],
+                          },
+                        ]}
+                      >
+                        <Text style={styles.emoji}>{emoji}</Text>
+                      </Pressable>
+                    );
+                  })}
                   <Pressable
-                    key={emoji}
                     accessibilityRole="button"
-                    accessibilityLabel={emoji}
-                    disabled={saving}
-                    accessibilityState={{
-                      disabled: saving,
-                      busy: saving,
-                      selected: selectedEmojis.includes(emoji),
-                    }}
-                    onPress={async () => {
-                      setError(undefined);
-                      setPending((list) => [...list, emoji]);
-                      try {
-                        await onSelect(emoji);
-                        close();
-                      } catch (error) {
-                        setError(error);
-                      } finally {
-                        setPending((list) => list.filter((item) => item !== emoji));
-                      }
+                    accessibilityLabel="More emojis"
+                    onPress={() => {
+                      tick();
+                      setOpen({ kind: "all" });
                     }}
                     style={({ pressed }) => [
                       styles.emojiButton,
-                      {
-                        width: buttonWidth,
-                        opacity: saving ? 0.45 : 1,
-                        borderRadius: 22,
-                        backgroundColor: selectedEmojis.includes(emoji)
-                          ? `${c.accent}40`
-                          : "transparent",
-                        transform: [{ scale: pressed ? 1.2 : 1 }],
-                      },
+                      { width: buttonWidth, opacity: pressed ? 0.6 : 1 },
                     ]}
                   >
-                    <Text style={styles.emoji}>{emoji}</Text>
-                    {saving && (
-                      <ActivityIndicator
-                        size="small"
-                        color="#111827"
-                        style={StyleSheet.absoluteFill}
-                      />
-                    )}
+                    <View style={styles.more}>
+                      <Plus size={18} color="#111827" strokeWidth={2.75} />
+                    </View>
                   </Pressable>
-                  );
-                })}
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel="Customize reaction emojis"
-                  onPress={() => {
-                    close();
-                    setCustomizing(true);
-                  }}
-                  style={({ pressed }) => [
-                    styles.emojiButton,
-                    {
-                      width: buttonWidth,
-                      opacity: pressed ? 0.72 : 1,
-                      backgroundColor: "transparent",
-                    },
-                  ]}
-                >
-                  <Settings2 size={22} color="#111827" strokeWidth={2.75} />
-                </Pressable>
-              </View>
-            </View>
-            {!!error && (
-              <View
-                style={{
-                  position: "absolute",
-                  left: 16,
-                  right: 16,
-                  bottom: insets.bottom + 24,
-                  borderRadius: 16,
-                  padding: 12,
-                  backgroundColor: c.card,
-                }}
-              >
-                <Text
-                  accessibilityRole="alert"
-                  style={{ color: c.dark ? "#f87171" : "#dc2626" }}
-                >
-                  {errorMessage(error)}
-                </Text>
-              </View>
+                </View>
+              </Animated.View>
             )}
           </View>
-        </Modal>
-      )}
+        )}
+      </Modal>
       <ReactionEmojiSheet
         visible={customizing}
         onClose={() => setCustomizing(false)}
@@ -264,6 +261,14 @@ const styles = StyleSheet.create({
     height: 44,
     alignItems: "center",
     justifyContent: "center",
+  },
+  more: {
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "rgba(17,24,39,0.08)",
   },
   emoji: { fontSize: 24, lineHeight: 32 },
 });

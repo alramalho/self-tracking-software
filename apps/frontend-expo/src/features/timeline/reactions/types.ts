@@ -11,7 +11,7 @@ export {
 export interface ReactionPickerProps {
   overlay?: boolean;
   disabled?: boolean;
-  onSelect: (emoji: string) => Promise<unknown>;
+  onSelect: (emoji: string) => void;
   selectedEmojis?: string[];
 }
 
@@ -47,4 +47,16 @@ export interface ReactionPerson {
   key: string;
   user?: Person;
   emojis: string[];
+}
+/** A reaction tap shown straight away while the server saves it. */
+export interface PendingReaction {
+  key: number;
+  emoji: string;
+  operation: "add" | "remove";
+}
+export interface EmojiPanelProps {
+  selectedEmojis: string[];
+  onPick: (emoji: string) => void;
+  onEditTray: () => void;
+  onClose: () => void;
 }

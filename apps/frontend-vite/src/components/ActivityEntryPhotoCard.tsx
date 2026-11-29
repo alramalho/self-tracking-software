@@ -8,7 +8,6 @@ import { useAccountLevel } from "@/hooks/useAccountLevel";
 import { useThemeColors } from "@/hooks/useThemeColors";
 import { extractFirstUrl } from "@/lib/linkUtils";
 import { getThemeVariants } from "@/utils/theme";
-import { ReactionBarSelector } from "@charkour/react-reactions";
 import {
   type Activity,
   type ActivityEntry,
@@ -22,7 +21,7 @@ import {
   isToday,
   isYesterday,
 } from "date-fns";
-import { Edit, Maximize2, Rocket, Smile, Sprout } from "lucide-react";
+import { Edit, Maximize2, Rocket, Sprout } from "lucide-react";
 import React, {
   useCallback,
   useEffect,
@@ -34,6 +33,7 @@ import toast from "react-hot-toast";
 import { motion } from "framer-motion";
 import BadgeExplainerPopover from "./BadgeExplainerPopover";
 import CommentSection from "./CommentSection";
+import ReactionPicker from "./ReactionPicker";
 import ImageZoomDialog from "./ImageZoomDialog";
 import LinkifiedText from "./LinkifiedText";
 import LinkPreview from "./LinkPreview";
@@ -316,15 +316,6 @@ interface ReactionCount {
   [key: string]: string[];
 }
 
-const REACTION_EMOJI_MAPPING = {
-  fire: "🔥",
-  rocket: "🚀",
-  love: "♥️",
-  laugh: "😂",
-  oof: "😮‍💨",
-  peach: "🍑",
-  surprise: "😮",
-};
 
 const ActivityEntryPhotoCard: React.FC<ActivityEntryPhotoCardProps> = ({
   editable,
@@ -459,18 +450,16 @@ const ActivityEntryPhotoCard: React.FC<ActivityEntryPhotoCardProps> = ({
 
       queue.clear(); // Clear the queue
 
-      await toast.promise(
-        modifyReactions({
+      try {
+        await modifyReactions({
           activityEntryId: activityEntry.id,
           userUsername: user.username || "",
           reactions: reactionsToModify,
-        }),
-        {
-          loading: "Updating reactions...",
-          success: "Reactions updated successfully!",
-          error: "Failed to update reactions",
-        }
-      );
+        });
+      } catch {
+        toast.error("Failed to update reactions");
+        return;
+      }
     }
   }, [activityEntry.id, modifyReactions]);
 
@@ -490,7 +479,7 @@ const ActivityEntryPhotoCard: React.FC<ActivityEntryPhotoCardProps> = ({
 
     pendingReactionsRef.current.timer = setTimeout(() => {
       processPendingReactionsRef.current();
-    }, 2500);
+    }, 600);
   }, []); // No dependencies - using ref instead
 
   // Queue a reaction using unified queue system
@@ -558,6 +547,14 @@ const ActivityEntryPhotoCard: React.FC<ActivityEntryPhotoCardProps> = ({
     },
     [queueReaction]
   );
+
+  const myEmojis = Object.entries(reactions)
+    .filter(([, usernames]) => usernames.includes(currentUserUsername || ""))
+    .map(([emoji]) => emoji);
+  const pickReaction = (emoji: string) =>
+    myEmojis.includes(emoji)
+      ? addRemoveReactionToQueue(emoji)
+      : addReactionToQueue(emoji);
 
   const handleReactionClick = async (emoji: string) => {
     if (isOwnActivityEntry) {
@@ -837,40 +834,13 @@ const ActivityEntryPhotoCard: React.FC<ActivityEntryPhotoCardProps> = ({
                 <div
                   className={`absolute bottom-0 right-2 z-30 ${activityEntry.description ? "mb-8" : "mb-2"}`}
                 >
-                  {showEmojiPicker ? (
-                    <ReactionBarSelector
-                      iconSize={24}
-                      style={{
-                        border: `1px solid rgba(255, 255, 255, 0.2)`,
-                        backgroundColor: "rgba(255, 255, 255, 0.5)",
-                        zIndex: 40,
-                      }}
-                      reactions={Object.entries(REACTION_EMOJI_MAPPING).map(
-                        ([key, value]) => ({
-                          label: key,
-                          node: <div>{value}</div>,
-                          key,
-                        })
-                      )}
-                      onSelect={(key: any) =>
-                        handleReactionClick(
-                          REACTION_EMOJI_MAPPING[
-                            key as keyof typeof REACTION_EMOJI_MAPPING
-                          ]
-                        )
-                      }
-                    />
-                  ) : (
-                    <button
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setShowEmojiPicker(!showEmojiPicker);
-                      }}
-                      className={`inline-flex ${variants.card.glassBg} border border-white/20 backdrop-blur-sm items-center space-x-1 rounded-full p-2 transition-all shadow-md`}
-                    >
-                      <Smile className={`h-6 w-6 text-foreground`} />
-                    </button>
-                  )}
+                  <ReactionPicker
+                    show={showEmojiPicker}
+                    onToggle={() => setShowEmojiPicker(!showEmojiPicker)}
+                    onSelect={pickReaction}
+                    variant="overlay"
+                    selectedEmojis={myEmojis}
+                  />
                 </div>
               </>
             )}
@@ -920,14 +890,14 @@ const ActivityEntryPhotoCard: React.FC<ActivityEntryPhotoCardProps> = ({
                 comments={comments}
                 onAddComment={(text) =>
                   addComment({
-                    activityEntryId: activityEntry.id,
+                  activityEntryId: activityEntry.id,
                     userUsername: user.username,
                     text,
                   })
                 }
                 onRemoveComment={(commentId) =>
                   removeComment({
-                    activityEntryId: activityEntry.id,
+                  activityEntryId: activityEntry.id,
                     userUsername: user.username,
                     commentId,
                   })
@@ -1099,14 +1069,14 @@ const ActivityEntryPhotoCard: React.FC<ActivityEntryPhotoCardProps> = ({
                 comments={comments}
                 onAddComment={(text) =>
                   addComment({
-                    activityEntryId: activityEntry.id,
+                  activityEntryId: activityEntry.id,
                     userUsername: user.username,
                     text,
                   })
                 }
                 onRemoveComment={(commentId) =>
                   removeComment({
-                    activityEntryId: activityEntry.id,
+                  activityEntryId: activityEntry.id,
                     userUsername: user.username,
                     commentId,
                   })

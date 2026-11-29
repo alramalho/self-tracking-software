@@ -62,8 +62,11 @@ export function emojiSections(): EmojiSection[] {
   return sectionsCache;
 }
 
+let labels: Map<string, string> | undefined;
+
 export function emojiLabel(emoji: string): string {
-  return allEmojis().find((info) => info.emoji === emoji)?.label ?? emoji;
+  labels ??= new Map(allEmojis().map((info) => [info.emoji, info.label]));
+  return labels.get(emoji) ?? emoji;
 }
 
 /**
