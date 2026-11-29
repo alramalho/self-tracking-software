@@ -27,14 +27,15 @@ async function throughMotivation(page: Page, goal = "Run my first half marathon"
   await page.getByRole("button", { name: "Skip this question" }).click();
   await expect(page.getByRole("heading", { name: "Do you have a finish time in mind?" })).toBeVisible();
 }
-async function toPaywall(page: Page) {
+// The coach screens sell coaching: free members see all four, paid members skip them.
+async function toPaywall(page: Page, paid = false) {
   await throughMotivation(page);
   await page.getByRole("button", { name: "No target in mind" }).click();
   await expect(page.getByRole("heading", { name: "How many days would you prefer?" })).toBeVisible();
   await next(page, "Ask my coach");
   await page.getByTestId("route-focused").click();
   await next(page);
-  for (let i = 0; i < 4; i++) await next(page);
+  if (!paid) for (let i = 0; i < 4; i++) await next(page);
   await page.getByRole("button", { name: "Just me for now" }).click();
   // The last question before the paywall, once the plan, coach and circle are settled.
   await commit(page);
@@ -47,9 +48,16 @@ const trackForFree = async (page: Page) => {
 test("a paid member meets the coach straight after choosing a route, with no coaching question", async ({ page, request }) => {
   await request.post(`${API}/__reset`);
   await openOnboarding(page, "/onboarding");
-  await toPaywall(page);
+  await toPaywall(page, true);
+  await expect(page.getByTestId("coach-tour-contact")).toHaveCount(0);
   await expect(page.getByText(/coach this plan/i)).toHaveCount(0);
-  await page.getByRole("button", { name: "Start with my coach" }).click();
+  // Nothing to choose: no free-tracking option for someone who already pays.
+  await expect(page.getByRole("button", { name: "Continue with free tracking" })).toHaveCount(0);
+  if (process.env.CAPTURE_DESIGN) {
+    await page.waitForTimeout(700);
+    await page.screenshot({ path: "test-results/paid-plan-ready.png" });
+  }
+  await page.getByRole("button", { name: "Start my plan" }).click();
   await expect(page).toHaveURL(/plans\?selectedPlan=/);
   const state = await (await request.get(`${API}/__state`)).json();
   const finish = state.requests.filter((r: any) => r.path.endsWith("/finish")).at(-1);
@@ -223,7 +231,6 @@ test("reopening on the confidence question returns to it", async ({ page, reques
   await next(page, "Ask my coach");
   await page.getByTestId("route-focused").click();
   await next(page);
-  for (let i = 0; i < 4; i++) await next(page);
   await page.getByRole("button", { name: "Just me for now" }).click();
   await expect(page.getByRole("heading", { name: "How sure are you that you’ll stick to this?" })).toBeVisible();
   await page.reload();

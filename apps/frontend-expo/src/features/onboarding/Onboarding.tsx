@@ -293,6 +293,8 @@ export default function Onboarding({
     const next = { ...nextStage(answered, result), pending: undefined };
     const done = source.stage === "review";
     const selectedCoaching = source.stage === "support" && result.facts.wantsCoaching;
+    // The coach screens sell coaching; someone who already pays skips them.
+    const tour = selectedCoaching && !paid;
     const nextDraft: OnboardingDraft = {
       ...applyFacts(baseDraft, result.facts),
       interview: next,
@@ -301,7 +303,7 @@ export default function Onboarding({
         answer: turn.answer,
         use: turn.feedback.slice(0, 400),
       })),
-      step: done ? "interview-finish" : selectedCoaching ? "coaching-tour-0" : "interview",
+      step: done ? "interview-finish" : tour ? "coaching-tour-0" : "interview",
     };
     if (source.stage === "support") {
       nextDraft.coaching = selectedCoaching
@@ -323,7 +325,7 @@ export default function Onboarding({
     setValidationReady(false);
     setAnswer("");
     setPaywall(done);
-    if (source.stage === "support") setTourStep(selectedCoaching ? 0 : null);
+    if (source.stage === "support") setTourStep(tour ? 0 : null);
     return { state: next, draft: nextDraft };
   }
   // Everyone sees what the coach does; the paywall is where they choose coaching or free tracking.
@@ -362,11 +364,12 @@ export default function Onboarding({
       interview: next,
       coaching: { ...initialCoaching(), role },
       preferences: { ...onboardingPreferences(draft), coaching: true, weeklyReview: false, checkIn: role === "training" },
-      step: "coaching-tour-0",
+      // The coach screens sell coaching; someone who already pays skips them.
+      step: paid ? "interview" : "coaching-tour-0",
     });
     setHistory((h) => [...h, state]);
     setState(next);
-    setTourStep(0);
+    setTourStep(paid ? null : 0);
   }
   // A lighter plan taken here changes the weekly target (and, for a route, the finish date and first step).
   async function completeConfidence(design: PlanDesign) {
@@ -604,6 +607,8 @@ export default function Onboarding({
       }
     },
   });
+  // The plan's name is the short title from the goal read; their full words stay in the plan's notes.
+  const named = { ...state.facts, goal: draft.goal || state.facts.goal };
   const paid =
     !!user.data?.planType && user.data.planType !== "FREE" && !preview;
   // iOS sells coaching through the App Store only (Guideline 3.1.1); web uses Stripe checkout links.
@@ -863,7 +868,7 @@ export default function Onboarding({
       await persist({ ...draft, circle: undefined });
       return;
     }
-    if (!validation && tourStep === null && state.stage === "review" && state.facts.wantsCoaching) {
+    if (!validation && tourStep === null && state.stage === "review" && state.facts.wantsCoaching && !paid) {
       await persist({ ...draft, step: `coaching-tour-${DATA_STEP}` });
       setTourStep(DATA_STEP);
       return;
@@ -1048,7 +1053,7 @@ export default function Onboarding({
       {state.facts.wantsCoaching &&
         (paid ? (
           <EditorButton
-            label="Start with my coach"
+            label="Start my plan"
             busy={complete.isPending}
             onPress={() => complete.mutate(true)}
           />
@@ -1081,7 +1086,7 @@ export default function Onboarding({
           />
           </>
         ))}
-      {coachPaywall ? (
+      {paid && state.facts.wantsCoaching ? null : coachPaywall ? (
         // Free stays available, but quietly: the paywall is about the coach.
         <Pressable
           accessibilityRole="button"
@@ -1470,7 +1475,7 @@ export default function Onboarding({
                   : paywall
                     ? state.facts.wantsCoaching
                       ? paid
-                        ? "Set up the first week with your coach, or keep this plan as free tracking."
+                        ? `${draft.design?.selected === "focused" ? "Oli" : draft.design?.selected === "steady" ? "Helly" : coachIdentity(user.data?.coachPersonality).name} sets up your first week.`
                         : "Start your trial to set up the first week with your coach. Or keep this plan and track it for free."
                       : "Start tracking your sessions for free. You can add coaching later."
                     : state.question.purpose}
@@ -1478,10 +1483,10 @@ export default function Onboarding({
               )}
           </StepSequence>}
           {!finished && (coachPaywall ? (
-            <Paywall facts={state.facts} plans={plans} selected={selectedPlan!.id} onSelect={setPlanId} coach={draft.design?.selected === "focused" ? "Oli" : draft.design?.selected === "steady" ? "Helly" : undefined} />
+            <Paywall facts={named} plans={plans} selected={selectedPlan!.id} onSelect={setPlanId} coach={draft.design?.selected === "focused" ? "Oli" : draft.design?.selected === "steady" ? "Helly" : undefined} />
           ) : (
             <StepSequence start={3} prefix="content" style={{ gap: 16 }}>
-                {paywall && <PlanConclusion facts={state.facts} coaching={draft.coaching} preferences={draft.preferences} />}
+                {paywall && <PlanConclusion facts={named} coaching={draft.coaching} preferences={draft.preferences} />}
                 {state.stage === "review" && !paywall && (
                   <PlanSummary facts={state.facts} circle={circleSummary(draft.circle)} />
                 )}

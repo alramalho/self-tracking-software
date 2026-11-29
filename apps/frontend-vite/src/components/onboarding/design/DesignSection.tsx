@@ -13,6 +13,7 @@ import type { DesignSectionProps, DesignStepName } from "../types";
 import { days } from "./format";
 import { RouteCard } from "./RouteCard";
 import { TwoWeeks } from "./TwoWeeks";
+import { statedTimesPerWeek, statedTimesPerWeekNote } from "@tsw/prisma/follow-through/weekly-target";
 
 const DECLINE = "No target in mind";
 
@@ -36,6 +37,7 @@ export function DesignSection({ design, goal, goalReason, timezone, busy, onChan
   const [working, setWorking] = useState(false);
   const requested = useRef(false);
   const activity = design.activities[0];
+  const stated = statedTimesPerWeek(design.goalSpec);
   const chosen = design.options.find((option) => option.id === design.selected);
 
   // The coach may ask one more thing about the goal; most of the time there's nothing to add.
@@ -169,6 +171,11 @@ export function DesignSection({ design, goal, goalReason, timezone, busy, onChan
           increaseLabel="More days"
           testId="design-days"
         />
+        {!outcome && stated !== null && (
+          <p data-testid="design-days-stated" className="text-[15px] leading-[22px] text-foreground">
+            {statedTimesPerWeekNote(stated)}
+          </p>
+        )}
         <p className="text-[15px] leading-[22px] text-muted-foreground">
           {outcome ? "Your coach will check whether this supports your goal." : `${activity.emoji} ${activity.title}`}
         </p>

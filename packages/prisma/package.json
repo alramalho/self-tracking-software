@@ -10,6 +10,7 @@
     "./follow-through/coach-inbox": "./follow-through/coach-inbox.ts",
     "./follow-through/session-format": "./follow-through/session-format.ts",
     "./follow-through/coverage": "./follow-through/coverage.ts",
+    "./follow-through/weekly-target": "./follow-through/weekly-target.ts",
     ".": {
       "browser": "./client.ts",
       "default": "./index.ts"

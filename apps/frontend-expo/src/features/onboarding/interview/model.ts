@@ -152,6 +152,8 @@ export function applyFacts(
   return {
     ...draft,
     ...fields,
+    // draft.goal is the plan's short name from the goal read; facts.goal keeps their full words for the coach.
+    goal: draft.goal || fields.goal,
     activityId:
       fields.activityTitle === draft.activityTitle &&
       fields.measure === draft.measure

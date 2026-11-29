@@ -141,8 +141,9 @@ for (const theme of ["LIGHT", "DARK"])
     await expect(page.getByRole("heading", { name: "Why does it matter?" })).toBeVisible();
     await page.getByRole("button", { name: "Skip this question" }).click();
     await expect(page.getByRole("heading", { name: "How many times a week?" })).toBeVisible();
-    for (let i = 0; i < 1; i++) await page.getByRole("button", { name: "More days" }).click();
+    // "Train 4x a week": the picker opens at what they said, and says so.
     await expect(page.getByTestId("design-days-value")).toHaveText("4");
+    await expect(page.getByTestId("design-days-stated")).toHaveText("You said 4 times a week.");
     await capture(page, `consistency-01-times-${theme}`);
     await next(page);
     await expect(page.getByTestId("coach-tour-contact")).toBeVisible();

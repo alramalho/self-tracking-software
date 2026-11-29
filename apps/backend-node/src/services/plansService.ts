@@ -599,14 +599,20 @@ export class PlansService {
       };
     }
 
-    return this.scoreWeeks(weeks, new Date(), user.timezone || "UTC");
+    return this.scoreWeeks(weeks, new Date(), user.timezone || "UTC", plan.createdAt);
   }
 
   // Walks the weeks up to this one and scores the streak, marking each past week's outcome.
   // The rule itself (complete +1, one short holds once, missed -1) lives in
   // @tsw/prisma/follow-through/streak. The current week only counts once it's complete.
-  scoreWeeks(weeks: PlanWeek[], now = new Date(), timezone = "UTC"): PlanAchievement {
+  // Weeks before the plan existed come from the activity's own history (a new plan reuses a logged
+  // activity): a completed one still counts, but one short of the new target was never a commitment,
+  // so it is neither missed nor charged. The owner, 29 Nov 2026: "I literally just created the plan."
+  scoreWeeks(weeks: PlanWeek[], now = new Date(), timezone = "UTC", planCreatedAt?: Date | string | null): PlanAchievement {
     const currentWeekStart = toMidnightUTCDate(localWeekStart(now, timezone));
+    const planWeekStart = planCreatedAt
+      ? toMidnightUTCDate(localWeekStart(new Date(planCreatedAt), timezone))
+      : null;
     const lastWeekStart = toMidnightUTCDate(addWeeks(new TZDate(currentWeekStart, "UTC"), -1));
 
     let streak = 0;
@@ -629,6 +635,7 @@ export class PlansService {
         }
         continue;
       }
+      if (!week.isCompleted && planWeekStart && isBefore(weekStart, planWeekStart)) continue;
       // A scheduled plan with nothing scheduled that week had nothing to miss.
       if (
         !week.isCompleted &&
@@ -987,7 +994,7 @@ export class PlansService {
 
     // Get weeks data, with each past week's outcome (complete / held / missed) for the grid
     const weeks = await this.getPlanWeeks(plan, user);
-    this.scoreWeeks(weeks, new Date(), user.timezone || "UTC");
+    this.scoreWeeks(weeks, new Date(), user.timezone || "UTC", plan.createdAt);
 
     return {
       plan: {

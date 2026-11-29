@@ -36,6 +36,8 @@ export interface OnboardingProgress {
 export interface ClassifyResponse {
   orientation: PlanDesign["orientation"];
   reason: string;
+  /** The plan's name in a few words, e.g. "Meditate 4x weekly". */
+  title?: string;
   activity: { key: string; title: string; measure: string; emoji: string };
   goalSpec: PlanDesign["goalSpec"];
   baselineQuestion: string;

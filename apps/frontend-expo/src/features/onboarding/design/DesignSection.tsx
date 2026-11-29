@@ -14,6 +14,7 @@ import { OnboardingArt } from "../interview/OnboardingArt";
 import { OnboardingButton } from "../interview/OnboardingButton";
 import { StepSequence } from "../interview/StepReveal";
 import { isLearningPlan } from "@tsw/prisma/follow-through/coverage";
+import { statedTimesPerWeek, statedTimesPerWeekNote } from "@tsw/prisma/follow-through/weekly-target";
 import { designProgress, designRoutes, nextSubgoal } from "./api";
 import { RouteCard, days } from "./RouteCard";
 import { TwoWeeks } from "./TwoWeeks";
@@ -85,6 +86,7 @@ export function DesignSection({ design, goal, goalReason, timezone, preview, bus
     };
   }, [progressId]);
   const activity = design.activities[0];
+  const stated = statedTimesPerWeek(design.goalSpec);
   const chosen = design.options.find((o) => o.id === design.selected);
 
   // The coach may ask one more thing about the goal; most of the time there's nothing to add.
@@ -333,9 +335,16 @@ export function DesignSection({ design, goal, goalReason, timezone, preview, bus
             Your coach will check whether this supports your goal.
           </Text>
         ) : (
-          <Text style={{ color: c.muted, fontSize: 15, textAlign: "center" }}>
-            {activity.emoji} {activity.title}
-          </Text>
+          <>
+            {stated !== null && (
+              <Text testID="design-days-stated" style={{ color: c.text, fontSize: 15, lineHeight: 22, textAlign: "center" }}>
+                {statedTimesPerWeekNote(stated)}
+              </Text>
+            )}
+            <Text style={{ color: c.muted, fontSize: 15, textAlign: "center" }}>
+              {activity.emoji} {activity.title}
+            </Text>
+          </>
         )}
       </StepSequence>
     );

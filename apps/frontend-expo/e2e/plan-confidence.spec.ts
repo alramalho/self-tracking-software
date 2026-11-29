@@ -120,7 +120,8 @@ for (const theme of ["LIGHT", "DARK"])
     test.setTimeout(120000);
     await start(page, request, theme, "Train 4x a week", "How often do you train now?", "Two sessions a week, 40 minutes each.");
     await expect(page.getByRole("heading", { name: "How many times a week?" })).toBeVisible();
-    await page.getByRole("button", { name: "More days" }).click();
+    // "Train 4x a week" already opens at 4.
+    await expect(page.getByTestId("design-days-value")).toHaveText("4");
     await next(page);
     await throughCoachAndCircle(page);
     await expect(dialHeading(page)).toBeVisible();

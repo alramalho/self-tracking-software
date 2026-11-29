@@ -1,4 +1,5 @@
 import type { OnboardingDraft, PlanDesign } from "@tsw/prisma/follow-through";
+import { statedTimesPerWeek } from "@tsw/prisma/follow-through/weekly-target";
 import type { ClassifyResponse } from "./types";
 
 export function initialDesign(classified: ClassifyResponse, baseline: string, weeklyDefault: number): PlanDesign {
@@ -7,7 +8,8 @@ export function initialDesign(classified: ClassifyResponse, baseline: string, we
     goalSpec: classified.goalSpec,
     baseline: { text: baseline, measurements: [] },
     activities: [classified.activity],
-    preferredDays: weeklyDefault,
+    // A count they already gave ("four times a week") is the starting point, not the generic default.
+    preferredDays: statedTimesPerWeek(classified.goalSpec) ?? weeklyDefault,
     coachNote: null,
     fixedDate: null,
     asked: [],

@@ -330,7 +330,8 @@ export function OnboardingFlow({ initialGoal, flow = "onboarding" }: OnboardingF
           setAnswer(previousAnswer(next, "baseline") || loggedBaseline.current?.text || "");
           await save({
             ...draft,
-            goal: text.trim(),
+            // The plan is named in a few words; the coach still reads everything they said.
+            goal: classified.title?.trim() || text.trim(),
             emoji: classified.activity.emoji,
             activityTitle: classified.activity.title,
             measure: classified.activity.measure,
@@ -436,7 +437,8 @@ export function OnboardingFlow({ initialGoal, flow = "onboarding" }: OnboardingF
               },
               coaching: { ...initialCoaching(), role },
               preferences: { ...onboardingPreferences(draft), coaching: true, weeklyReview: false, checkIn: role === "training" },
-              step: "coaching-tour-0",
+              // The coach screens sell coaching; someone who already pays skips them.
+              step: paid ? "interview" : "coaching-tour-0",
             });
           })
         }
@@ -518,7 +520,13 @@ export function OnboardingFlow({ initialGoal, flow = "onboarding" }: OnboardingF
         screenKey={circlePrefs ? "circle-match" : "circle"}
         progress={progressFor(screen, !!circlePrefs)}
         busy={busy}
-        onBack={() => (circlePrefs ? setCirclePrefs(null) : void run(() => save({ ...draft, step: "coaching-tour-2" })))}
+        onBack={() =>
+          circlePrefs
+            ? setCirclePrefs(null)
+            : void run(() =>
+                save(paid ? { ...draft, step: "interview", interview: { ...interview, stage: "rhythm" } } : { ...draft, step: "coaching-tour-2" }),
+              )
+        }
         onClose={close}
         actions={
           circlePrefs ? (
@@ -603,10 +611,8 @@ export function OnboardingFlow({ initialGoal, flow = "onboarding" }: OnboardingF
       onClose={close}
       actions={
         paid ? (
-          <>
-            <OnboardingButton label="Start with my coach" busy={busy} onClick={() => void run(() => complete(true))} />
-            <QuietButton label="Continue with free tracking" disabled={busy} onClick={free} />
-          </>
+          // They already pay: no choice to make, the coach comes with the plan.
+          <OnboardingButton label="Start my plan" busy={busy} onClick={() => void run(() => complete(true))} />
         ) : awaitingUpgrade ? (
           <>
             <p className="text-center text-[13px] text-muted-foreground">Checking your subscription. We’ll open your plan as soon as access is confirmed.</p>
@@ -637,13 +643,13 @@ export function OnboardingFlow({ initialGoal, flow = "onboarding" }: OnboardingF
       }
     >
       {coachPaywall ? (
-        <Paywall facts={interview.facts} plans={plans} selected={selectedPlan!.id} onSelect={setPlanId} coach={coach} />
+        <Paywall facts={{ ...interview.facts, goal: draft.goal || interview.facts.goal }} plans={plans} selected={selectedPlan!.id} onSelect={setPlanId} coach={coach} />
       ) : (
         <ScreenHeading
           title={paid ? "Your plan is ready." : "Your plan is ready. Your coach is next."}
           detail={
             paid
-              ? "Set up the first week with your coach, or keep this plan as free tracking."
+              ? `${coach} sets up your first week.`
               : awaitingUpgrade
                 ? "Finish checkout in the new tab. This page continues on its own."
                 : offer.isError
