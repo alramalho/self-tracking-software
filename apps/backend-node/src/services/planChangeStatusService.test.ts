@@ -13,7 +13,16 @@ vi.mock("../utils/prisma", () => ({
   },
 }));
 
-import { settleOpenPlanChanges } from "./planChangeStatusService";
+const cleared = vi.hoisted(() => ({ requests: [] as string[], notifications: [] as string[] }));
+vi.mock("./coach/monitoring/requests", () => ({
+  resolveCoachConversation: async (_user: string, _plan: undefined, messageId: string) => void cleared.requests.push(messageId),
+}));
+vi.mock("./autonomousCoachNotificationService", () => ({
+  concludeResolvedAutonomousCoachNotifications: async (_user: string, _chat: string, messageId: string) =>
+    void cleared.notifications.push(messageId),
+}));
+
+import { settleAfterAccept, settleOpenPlanChanges } from "./planChangeStatusService";
 
 const card = (planId: string, status: string | null = null) => ({ planId, description: "x", patch: {}, status });
 
@@ -38,5 +47,16 @@ describe("settleOpenPlanChanges", () => {
   it("withdraws a card the coach took back", async () => {
     await settleOpenPlanChanges("chat", { withdrawn: ["run"] });
     expect(store.messages[1].metadata.planProposals[0].status).toBe("withdrawn");
+  });
+
+  it("accepting one change to a plan replaces and clears the others waiting for it", async () => {
+    cleared.requests = [];
+    cleared.notifications = [];
+    // "new" is the accepted continuation; "old" is Sunday's next-two-weeks card for the same plan.
+    expect(await settleAfterAccept("user", "chat", "chinese", "new")).toEqual(["old"]);
+    expect(store.messages[0].metadata.planProposals[0].status).toBe("replaced");
+    expect(store.messages[1].metadata.planProposals[0].status).toBeNull();
+    expect(cleared.requests).toEqual(["old"]);
+    expect(cleared.notifications).toEqual(["old"]);
   });
 });

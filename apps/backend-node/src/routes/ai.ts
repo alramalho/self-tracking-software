@@ -27,7 +27,7 @@ import { getCoachPersonalityConfig } from "../services/coachPersonalityService";
 import { notificationService } from "../services/notificationService";
 import { updateActivityWithMeasureConversion } from "../services/activityUpdateService";
 import { cancelPendingPlanCreationProposals } from "../services/planCreationProposalStatusService";
-import { settleOpenPlanChanges } from "../services/planChangeStatusService";
+import { settleAfterAccept, settleOpenPlanChanges } from "../services/planChangeStatusService";
 import {
   executePlanProposalPatch,
   getProposalPatch,
@@ -1631,6 +1631,8 @@ router.post(
         message.chatId,
         messageId,
       );
+      // Other changes still waiting for this plan are replaced and cleared with it.
+      await settleAfterAccept(user.id, message.chatId, proposal.planId, messageId);
 
       const successCount = changes.filter((c) => c.success).length;
       logger.info(
