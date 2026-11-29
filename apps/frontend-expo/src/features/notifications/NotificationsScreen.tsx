@@ -1,13 +1,12 @@
 import { useEffect, useState } from "react";
 import { Image, Pressable, View } from "react-native";
-import { router } from "expo-router";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { ArrowLeft, Bell, ChevronRight } from "lucide-react-native";
 import { IconButton, Screen, Status, useColors } from "@/components/ui";
 import { Text } from "@/components/typography/Text";
 import { api } from "@/data/api";
 import { useCurrentUser } from "@/data/queries";
-import { goBack } from "@/core/navigation";
+import { goBack, openRoute } from "@/core/navigation";
 import { SettingsGroup } from "@/features/settings/SettingsGroup";
 import { coachIdentity } from "@/features/messages/coach";
 import type { AppNotification } from "@/features/social/types";
@@ -96,7 +95,7 @@ function NotificationRow({ notification }: NotificationRowProps) {
       accessibilityRole={target ? "button" : undefined}
       accessibilityLabel={[handle, rest, emoji, when].filter(Boolean).join(" ")}
       disabled={!target}
-      onPress={() => target && router.push(target as never)}
+      onPress={() => target && openRoute(target)}
       style={({ pressed }) => ({
         flexDirection: "row",
         alignItems: "center",

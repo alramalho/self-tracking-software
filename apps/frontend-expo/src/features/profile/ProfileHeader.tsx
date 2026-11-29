@@ -23,7 +23,7 @@ import {
   useColors,
   s,
 } from "@/components/ui";
-import { goBack } from "@/core/navigation";
+import { goBack, openProfile } from "@/core/navigation";
 import { useAction } from "@/data/queries";
 import { api } from "@/data/api";
 import { friendsOf, profileStats } from "./model";
@@ -367,7 +367,7 @@ export function ProfileHeader({ user, own, current }: ProfileHeaderProps) {
                 accessibilityLabel={`View ${person.name ?? person.username ?? "friend"}`}
                 onPress={() => {
                   setDetail(undefined);
-                  router.push(`/profile/${person.username}`);
+                  openProfile(person.username);
                 }}
                 style={({ pressed }) => ({
                   minHeight: 52,

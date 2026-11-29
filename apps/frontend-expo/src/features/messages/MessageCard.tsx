@@ -1,3 +1,4 @@
+import { openProfile } from "@/core/navigation";
 import { ProposalReview } from "./entities/ProposalReview";
 import { PreviewButton, PreviewTouch } from "./entities/PreviewSheet";
 import { Check, X } from "lucide-react-native";
@@ -479,7 +480,7 @@ export function MessageCard({
         <Button
           key={person.userId}
           secondary
-          onPress={() => router.push(`/profile/${person.username}`)}
+          onPress={() => openProfile(person.username)}
         >{`${person.name} · ${person.matchReasons.join(", ")}`}</Button>
       ))}
       {!!m.toolCalls?.length && (

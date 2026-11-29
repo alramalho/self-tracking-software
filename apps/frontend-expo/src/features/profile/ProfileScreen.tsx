@@ -186,7 +186,9 @@ export default function ProfileScreen({ username }: ProfileScreenProps) {
           onContentSizeChange={reveal.check}
           scrollEventThrottle={100}
           alwaysBounceVertical
-          contentInsetAdjustmentBehavior={own ? "automatic" : "never"}
+          // Both profiles scroll clear of the floating tab bar; the list starts
+          // below the safe area on someone else's profile, so no top inset is added.
+          contentInsetAdjustmentBehavior="automatic"
           data={rows}
           keyExtractor={(row) => row.id}
           contentContainerStyle={s.screen}

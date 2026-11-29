@@ -1,3 +1,4 @@
+import { openProfile } from "@/core/navigation";
 import { AchievementGlow } from "./AchievementGlow";
 import { PlanProgressStrip } from "./PlanProgressStrip";
 import { Reveal } from "@/components/reveal/Reveal";
@@ -184,7 +185,7 @@ export function PlanCard({
               {plan.planGroup.members
                 .filter((m) => !m.leftAt)
                 .map((m) => (
-                  <Pressable key={m.user.id} onPress={() => router.push(`/profile/${m.user.username}`)}>
+                  <Pressable key={m.user.id} onPress={() => openProfile(m.user.username)}>
                     <Copy>{m.user.name ?? m.user.username}</Copy>
                   </Pressable>
                 ))}

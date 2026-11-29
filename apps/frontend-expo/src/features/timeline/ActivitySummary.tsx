@@ -1,6 +1,6 @@
+import { openProfile } from "@/core/navigation";
 import { Image, Pressable, StyleSheet, View } from "react-native";
 import Svg, { Circle } from "react-native-svg";
-import { router } from "expo-router";
 import {
   differenceInCalendarDays,
   format,
@@ -34,7 +34,7 @@ export function ParticipantAvatar({ user, size = 36 }: ParticipantAvatarProps) {
       hitSlop={6}
       onPress={(event) => {
         event.stopPropagation();
-        if (user?.username) router.push(`/profile/${user.username}`);
+        if (user?.username) openProfile(user.username);
       }}
       style={{
         width: size,
@@ -104,7 +104,7 @@ function ParticipantName({ user }: ParticipantAvatarProps) {
     : c.muted;
   return (
     <Text
-      onPress={() => user?.username && router.push(`/profile/${user.username}`)}
+      onPress={() => user?.username && openProfile(user.username)}
       style={{ color, fontSize: 14 }}
     >
       @{user?.username ?? user?.name ?? "user"}

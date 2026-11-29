@@ -1,13 +1,13 @@
 import { useState } from "react";
 import { ActivityIndicator, FlatList, Image, Keyboard, Pressable, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { router, useLocalSearchParams } from "expo-router";
+import { useLocalSearchParams } from "expo-router";
 import { ChevronLeft, ChevronRight } from "lucide-react-native";
 import { useQuery } from "@tanstack/react-query";
 import { Text } from "@/components/typography/Text";
 import { IconButton, Status, useColors } from "@/components/ui";
 import { ProfileGlow } from "@/components/ProfileGlow";
-import { goBack } from "@/core/navigation";
+import { goBack, openProfile } from "@/core/navigation";
 import { api } from "@/data/api";
 import { CircleSearch } from "@/features/circles/CircleSearch";
 import { SearchField, useDebounced } from "./SearchField";
@@ -82,7 +82,7 @@ function PeopleSearch() {
           <Text style={{ color: c.muted, lineHeight: 21 }}>{value ? "Try another name or username." : "Search for a friend by name or username."}</Text>
         </View> : null}
         renderItem={({ item }) => <Pressable accessibilityRole="button" accessibilityLabel={`View @${item.username}'s profile`}
-          onPress={() => { Keyboard.dismiss(); router.push({ pathname: "/profile/[username]", params: { username: item.username } }); }}
+          onPress={() => { Keyboard.dismiss(); openProfile(item.username); }}
           style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 12, minHeight: 76, padding: 12, borderRadius: 20, backgroundColor: c.card, opacity: pressed ? 0.7 : 1 })}>
           {item.picture ? <Image source={{ uri: item.picture }} style={{ width: 48, height: 48, borderRadius: 24 }} /> : <View style={{ width: 48, height: 48, borderRadius: 24, backgroundColor: c.soft, justifyContent: "center", alignItems: "center" }}><Text style={{ color: c.text, fontSize: 20 }}>{(item.name || item.username)[0].toUpperCase()}</Text></View>}
           <View style={{ flex: 1, gap: 3 }}><Text numberOfLines={1} style={{ color: c.text, fontSize: 16, fontWeight: "600" }}>{item.name || item.username}</Text><Text numberOfLines={1} style={{ color: c.muted, fontSize: 14 }}>@{item.username}</Text></View>

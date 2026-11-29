@@ -1,3 +1,4 @@
+import { openProfile } from "@/core/navigation";
 import { useEffect, useState } from "react";
 import {
   Image,
@@ -9,7 +10,6 @@ import {
   useWindowDimensions,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { router } from "expo-router";
 import { X } from "lucide-react-native";
 import { Text } from "@/components/typography/Text";
 import { useColors } from "@/components/theme";
@@ -186,7 +186,7 @@ export function ReactionPeople({
                     disabled={!username}
                     onPress={() => {
                       onClose();
-                      router.push(`/profile/${encodeURIComponent(username!)}`);
+                      openProfile(username!);
                     }}
                     style={{
                       minHeight: 56,

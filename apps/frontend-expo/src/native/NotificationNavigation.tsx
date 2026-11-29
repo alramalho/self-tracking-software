@@ -1,7 +1,7 @@
+import { openRoute } from "@/core/navigation";
 import { useEffect, useRef } from "react";
 import { Platform } from "react-native";
 import * as Notifications from "expo-notifications";
-import { router } from "expo-router";
 import { useSession } from "@/auth/provider";
 import { notificationRoute } from "./notification-routing";
 export function NotificationNavigation() {
@@ -19,7 +19,7 @@ export function NotificationNavigation() {
         response.notification.request.content.data?.url,
       ) ?? "/notifications";
       seen.current = response.notification.request.identifier;
-      router.push(path as never);
+      openRoute(path);
       void Notifications.clearLastNotificationResponseAsync();
     };
     const listener =

@@ -1,3 +1,4 @@
+import { openProfile } from "@/core/navigation";
 import { useState } from "react";
 import { Image, Pressable, Share, View } from "react-native";
 import { Text } from "@/components/typography/Text";
@@ -295,7 +296,7 @@ export function FeedCard({
             )}
             <Pressable
               onPress={() =>
-                user?.username && router.push(`/profile/${user.username}`)
+                user?.username && openProfile(user.username)
               }
             >
               <Copy>@{user?.username}</Copy>
