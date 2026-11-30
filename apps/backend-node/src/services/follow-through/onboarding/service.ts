@@ -13,6 +13,7 @@ import { nextSchema } from "./schema";
 import { monitoringState } from "../../coach/monitoring/model";
 import { finalOnboardingChoice } from "./finish";
 import { onboardingReviewEvents } from "./review";
+import { draftStep, finishStep } from "./history";
 import { logger } from "../../../utils/logger";
 import { routeCoach } from "../../plan-design/frequency";
 export async function nextQuestion(draft: OnboardingDraft) {
@@ -37,10 +38,13 @@ export async function nextQuestion(draft: OnboardingDraft) {
   return result;
 }
 export async function saveDraft(userId: string, draft: OnboardingDraft) {
-  const saved = await changeState(userId, async (state) => {
+  const saved = await changeState(userId, async (state, tx) => {
     if (state.draft?.id === draft.id && state.draft.createdPlanId)
       return { draft: state.draft, events: [] };
     const events = onboardingReviewEvents(userId, draft, state.draft);
+    // Append-only step history, in the same transaction so a retried save never writes it twice.
+    const step = draftStep(userId, draft, state.draft);
+    if (step) await tx.onboardingStep.create({ data: step });
     state.draft = { ...draft, createdPlanId: null, savedAt: new Date().toISOString() };
     return { draft: state.draft, events };
   });
@@ -224,6 +228,7 @@ export async function finishOnboarding(
       preferences,
       effectiveDate: localDate(new Date(), draft.timezone),
     };
+    await tx.onboardingStep.create({ data: finishStep(user.id, draft, state.draft, draft.id) });
     state.draft = { ...draft, preferences, createdPlanId: draft.id };
     // A chosen route already has its first two weeks, so there is nothing for the coach to set up.
     if (state.supports[draft.id].coaching?.role === "training" && !chosen) {

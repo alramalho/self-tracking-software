@@ -45,15 +45,15 @@ model User {
   iosDeviceTokenUpdatedAt   DateTime?
 
   unactivatedEmailSentAt          DateTime?
-  themeBaseColor                  ThemeColor @default(BLUE)
-  themeMode                       ThemeMode  @default(LIGHT)
-  recommendationsOutdated         Boolean    @default(false)
+  themeBaseColor                  ThemeColor     @default(BLUE)
+  themeMode                       ThemeMode      @default(LIGHT)
+  recommendationsOutdated         Boolean        @default(false)
   recommendationsLastCalculatedAt DateTime?
   onboardingCompletedAt           DateTime?
   onboardingDropNotifiedAt        DateTime?
   onboardingProgress              Json?
   onboardingProgressUpdatedAt     DateTime?
-  coachingState                  CoachingState?
+  coachingState                   CoachingState?
   lastSeenTimelineAt              DateTime?
 
   // Daily checkin settings
@@ -140,26 +140,27 @@ model User {
   healthWorkouts               HealthWorkout[]
   healthSleepSamples           HealthSleepSample[]
   healthWorkoutReconciliations HealthWorkoutReconciliation[]
-  garminIntegration             GarminIntegration?
-  garminOAuthRequests           GarminOAuthRequest[]
+  garminIntegration            GarminIntegration?
+  garminOAuthRequests          GarminOAuthRequest[]
 
   circleMemberships PracticeCircleMember[]
-  circlePosts PracticeCirclePost[]
-  circles        CircleMember[]
-  nudgesSent     CircleNudge[] @relation("CircleNudgesSent")
-  nudgesReceived CircleNudge[] @relation("CircleNudgesReceived")
-  circleEvents   CircleEvent[]
+  circlePosts       PracticeCirclePost[]
+  circles           CircleMember[]
+  nudgesSent        CircleNudge[]          @relation("CircleNudgesSent")
+  nudgesReceived    CircleNudge[]          @relation("CircleNudgesReceived")
+  circleEvents      CircleEvent[]
   // Rounded to 0.1° (about 11 km); only written when someone asks to be matched with people nearby.
-  approxLatitude  Float?
-  approxLongitude Float?
-  approxPlace     String?
+  approxLatitude    Float?
+  approxLongitude   Float?
+  approxPlace       String?
 
   // Moderation (App Store Guideline 1.2)
-  reportsFiled    ContentReport[] @relation("ContentReportsFiled")
-  reportsReceived ContentReport[] @relation("ContentReportsReceived")
-  blocksMade      UserBlock[]     @relation("BlocksMade")
-  blocksReceived  UserBlock[]     @relation("BlocksReceived")
+  reportsFiled    ContentReport[]  @relation("ContentReportsFiled")
+  reportsReceived ContentReport[]  @relation("ContentReportsReceived")
+  blocksMade      UserBlock[]      @relation("BlocksMade")
+  blocksReceived  UserBlock[]      @relation("BlocksReceived")
   aiUsage         AiUsage[]
+  onboardingSteps OnboardingStep[]
 
   @@map("users")
   @@schema("public")
@@ -292,8 +293,8 @@ model ActivityEntry {
 
   circlePosts PracticeCirclePost[]
 
-  logRequests ActivityLogRequest[]
-  photoRequests ActivityPhotoRequest[]
+  logRequests             ActivityLogRequest[]
+  photoRequests           ActivityPhotoRequest[]
   photoNotificationOutbox ActivityPhotoNotificationOutbox[]
 
   @@index([userId, deletedAt])
@@ -312,7 +313,7 @@ model ActivityLogRequest {
   userId    String
   requestId String
   entryId   String
-  createdAt DateTime @default(now())
+  createdAt DateTime      @default(now())
   entry     ActivityEntry @relation(fields: [entryId], references: [id], onDelete: Cascade)
 
   @@id([userId, requestId])
@@ -325,7 +326,7 @@ model ActivityPhotoRequest {
   userId    String
   requestId String
   entryId   String
-  createdAt DateTime @default(now())
+  createdAt DateTime      @default(now())
   entry     ActivityEntry @relation(fields: [entryId], references: [id], onDelete: Cascade)
 
   @@id([userId, requestId])
@@ -337,13 +338,13 @@ model ActivityPhotoRequest {
 // The photo update and its notification work item commit together. The worker
 // can recover notification creation after a process or database failure.
 model ActivityPhotoNotificationOutbox {
-  id            String   @id @default(cuid())
+  id            String        @id @default(cuid())
   entryId       String
-  createdAt     DateTime @default(now())
-  photoAddedAt  DateTime @default(now())
+  createdAt     DateTime      @default(now())
+  photoAddedAt  DateTime      @default(now())
   claimedAt     DateTime?
   nextAttemptAt DateTime?
-  attempts      Int      @default(0)
+  attempts      Int           @default(0)
   processedAt   DateTime?
   entry         ActivityEntry @relation(fields: [entryId], references: [id], onDelete: Cascade)
 
@@ -502,31 +503,31 @@ model HealthWorkoutReconciliation {
 // Server-side Garmin Connect OAuth 1.0 connection. Provider secrets are
 // encrypted at rest; the app never receives them.
 model GarminIntegration {
-  id                       String    @id @default(cuid())
-  userId                   String    @unique
-  garminUserId             String?   @unique
+  id                         String    @id @default(cuid())
+  userId                     String    @unique
+  garminUserId               String?   @unique
   // 1 = OAuth 1.0a (evaluation key, retired by Garmin on 2026-12-31), 2 = OAuth2 PKCE
-  oauthVersion             Int       @default(1)
-  accessTokenEncrypted     String
+  oauthVersion               Int       @default(1)
+  accessTokenEncrypted       String
   accessTokenSecretEncrypted String?
-  accessTokenHash          String?   @unique
-  refreshTokenEncrypted    String?
-  accessTokenExpiresAt     DateTime?
-  permissions              String[]  @default([])
-  initialSyncStartedAt     DateTime?
-  backfillRequestedAt      DateTime?
+  accessTokenHash            String?   @unique
+  refreshTokenEncrypted      String?
+  accessTokenExpiresAt       DateTime?
+  permissions                String[]  @default([])
+  initialSyncStartedAt       DateTime?
+  backfillRequestedAt        DateTime?
   backfillTargetStartSeconds Int?
-  backfillCursorSeconds    Int?
-  backfillSummaryType      String?
-  syncCursorSeconds        Int?
-  lastSyncStartedAt        DateTime?
-  lastSyncCompletedAt      DateTime?
-  lastSyncErrorAt          DateTime?
-  lastSyncError            String?
-  disconnectedAt           DateTime?
-  connectedAt              DateTime  @default(now())
-  createdAt                DateTime  @default(now())
-  updatedAt                DateTime  @updatedAt
+  backfillCursorSeconds      Int?
+  backfillSummaryType        String?
+  syncCursorSeconds          Int?
+  lastSyncStartedAt          DateTime?
+  lastSyncCompletedAt        DateTime?
+  lastSyncErrorAt            DateTime?
+  lastSyncError              String?
+  disconnectedAt             DateTime?
+  connectedAt                DateTime  @default(now())
+  createdAt                  DateTime  @default(now())
+  updatedAt                  DateTime  @updatedAt
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
@@ -537,14 +538,14 @@ model GarminIntegration {
 // Short-lived request-token binding used to recover the tracking.so user
 // after Garmin redirects back from its authorization page.
 model GarminOAuthRequest {
-  id                    String    @id @default(cuid())
-  userId                String
-  requestTokenHash      String    @unique
+  id                          String    @id @default(cuid())
+  userId                      String
+  requestTokenHash            String    @unique
   requestTokenSecretEncrypted String
-  returnUrl             String?
-  expiresAt             DateTime
-  usedAt                DateTime?
-  createdAt             DateTime  @default(now())
+  returnUrl                   String?
+  expiresAt                   DateTime
+  usedAt                      DateTime?
+  createdAt                   DateTime  @default(now())
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
@@ -832,13 +833,13 @@ model Plan {
 
   // What the coach understood at onboarding, kept so later weeks regenerate from the same facts.
   // orientation: OUTCOME (a finishable result) or CONSISTENCY (a habit, no endpoint).
-  orientation String?
+  orientation     String?
   // GoalSpec: the person's own target (finish time, lift load, chosen body measure). Never imposed.
-  goalSpec    Json?
+  goalSpec        Json?
   // BaselineFacts: verbatim starting point plus the numbers extracted from it.
-  baseline    Json?
+  baseline        Json?
   // PlanOutline: the whole road (phases, assumptions, route, finish estimate). Only the near part is dated.
-  outline     Json?
+  outline         Json?
   // Sessions exist up to this date. The weekly review extends the window from here.
   designedThrough DateTime? @db.Date
   // PlanConfidence: how sure the person was of this plan (1–10) and, in their words, why it wasn't lower.
@@ -853,22 +854,21 @@ model Plan {
   externalAgentLastSyncAt DateTime?
 
   // Relations
-  user             User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
-  planGroup        PlanGroup?           @relation(fields: [planGroupId], references: [id])
-  coach            Coach?               @relation(fields: [coachId], references: [id], onDelete: SetNull)
-  sessions         PlanSession[]
-  activities       Activity[]
-  milestones       PlanMilestone[]
-  planGroupMembers PlanGroupMember[]
-  messages         Message[]
-  achievementPosts AchievementPost[]
-  curriculumFiles  PlanCurriculumFile[]
-  coachConcerns    CoachConcern[]
-
-  @@index([userId, deletedAt])
+  user              User                   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  planGroup         PlanGroup?             @relation(fields: [planGroupId], references: [id])
+  coach             Coach?                 @relation(fields: [coachId], references: [id], onDelete: SetNull)
+  sessions          PlanSession[]
+  activities        Activity[]
+  milestones        PlanMilestone[]
+  planGroupMembers  PlanGroupMember[]
+  messages          Message[]
+  achievementPosts  AchievementPost[]
+  curriculumFiles   PlanCurriculumFile[]
+  coachConcerns     CoachConcern[]
   circleMemberships PracticeCircleMember[]
   circleMember      CircleMember?
 
+  @@index([userId, deletedAt])
   @@index([userId, deletedAt, archivedAt])
   @@index([userId, id])
   @@index([userId, deletedAt, sortOrder])
@@ -1129,24 +1129,24 @@ model Feedback {
 }
 
 model Notification {
-  id          String             @id @default(cuid())
-  userId      String
-  dedupeKey   String?            @unique
-  deliveryClaimedAt DateTime?
-  deliveryAttempts Int @default(0)
+  id                    String             @id @default(cuid())
+  userId                String
+  dedupeKey             String?            @unique
+  deliveryClaimedAt     DateTime?
+  deliveryAttempts      Int                @default(0)
   nextDeliveryAttemptAt DateTime?
-  title       String?
-  message     String
-  createdAt   DateTime           @default(now())
-  sentAt      DateTime?
-  processedAt DateTime?
-  openedAt    DateTime?
-  concludedAt DateTime?
-  promptTag   String?
-  status      NotificationStatus @default(PENDING)
-  type        NotificationType   @default(INFO)
-  relatedId   String?
-  relatedData Json?
+  title                 String?
+  message               String
+  createdAt             DateTime           @default(now())
+  sentAt                DateTime?
+  processedAt           DateTime?
+  openedAt              DateTime?
+  concludedAt           DateTime?
+  promptTag             String?
+  status                NotificationStatus @default(PENDING)
+  type                  NotificationType   @default(INFO)
+  relatedId             String?
+  relatedData           Json?
 
   // Relations
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -1469,39 +1469,44 @@ enum CoachPersonality {
 }
 
 model PracticeCircle {
-  id String @id @default(cuid())
-  name String
-  topic String
-  inviteCode String @unique
-  discoverable Boolean @default(false)
-  createdAt DateTime @default(now())
-  members PracticeCircleMember[]
-  posts PracticeCirclePost[]
+  id           String                 @id @default(cuid())
+  name         String
+  topic        String
+  inviteCode   String                 @unique
+  discoverable Boolean                @default(false)
+  createdAt    DateTime               @default(now())
+  members      PracticeCircleMember[]
+  posts        PracticeCirclePost[]
+
   @@map("practice_circles")
   @@schema("public")
 }
+
 model PracticeCircleMember {
   circleId String
-  userId String
-  planId String
-  owner Boolean @default(false)
-  joinedAt DateTime @default(now())
-  circle PracticeCircle @relation(fields: [circleId], references: [id], onDelete: Cascade)
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
-  plan Plan @relation(fields: [planId], references: [id], onDelete: Cascade)
+  userId   String
+  planId   String
+  owner    Boolean        @default(false)
+  joinedAt DateTime       @default(now())
+  circle   PracticeCircle @relation(fields: [circleId], references: [id], onDelete: Cascade)
+  user     User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  plan     Plan           @relation(fields: [planId], references: [id], onDelete: Cascade)
+
   @@id([circleId, userId])
   @@map("practice_circle_members")
   @@schema("public")
 }
+
 model PracticeCirclePost {
-  id String @id @default(cuid())
-  circleId String
-  userId String
-  entryId String
-  createdAt DateTime @default(now())
-  circle PracticeCircle @relation(fields: [circleId], references: [id], onDelete: Cascade)
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
-  entry ActivityEntry @relation(fields: [entryId], references: [id], onDelete: Cascade)
+  id        String         @id @default(cuid())
+  circleId  String
+  userId    String
+  entryId   String
+  createdAt DateTime       @default(now())
+  circle    PracticeCircle @relation(fields: [circleId], references: [id], onDelete: Cascade)
+  user      User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  entry     ActivityEntry  @relation(fields: [entryId], references: [id], onDelete: Cascade)
+
   @@unique([circleId, entryId])
   @@map("practice_circle_posts")
   @@schema("public")
@@ -1548,24 +1553,24 @@ model Circle {
 }
 
 model CircleMember {
-  circleId    String
-  userId      String
+  circleId      String
+  userId        String
   // One circle per plan.
-  planId      String     @unique
-  role        CircleRole @default(MEMBER)
+  planId        String     @unique
+  role          CircleRole @default(MEMBER)
   // "Match me by" choices, used to score newcomers against this member.
-  wantsPace   Boolean    @default(true)
-  wantsNearby Boolean    @default(false)
-  wantsAge    Boolean    @default(false)
-  joinedAt    DateTime   @default(now())
+  wantsPace     Boolean    @default(true)
+  wantsNearby   Boolean    @default(false)
+  wantsAge      Boolean    @default(false)
+  joinedAt      DateTime   @default(now())
   // Pending until the first photo log on this plan after joining: that log is the proof and the intro.
   provenAt      DateTime?
   proofNudgedAt DateTime?
   // No pushes from this circle's chat or the coach's posts; everything still shows in the app.
   muted         Boolean    @default(false)
-  circle      Circle     @relation(fields: [circleId], references: [id], onDelete: Cascade)
-  user        User       @relation(fields: [userId], references: [id], onDelete: Cascade)
-  plan        Plan       @relation(fields: [planId], references: [id], onDelete: Cascade)
+  circle        Circle     @relation(fields: [circleId], references: [id], onDelete: Cascade)
+  user          User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  plan          Plan       @relation(fields: [planId], references: [id], onDelete: Cascade)
 
   @@id([circleId, userId])
   @@index([userId])
@@ -1698,5 +1703,28 @@ model AiUsage {
 
   @@id([userId, month])
   @@map("ai_usage")
+  @@schema("public")
+}
+
+/// One row per saved onboarding / plan-creation step, never updated: what the draft became and what changed.
+model OnboardingStep {
+  id        String   @id @default(uuid())
+  userId    String
+  draftId   String
+  /// start (new draft), save, or finish (the plan was created).
+  kind      String
+  step      String
+  stage     String?
+  fromStep  String?
+  fromStage String?
+  /// Only the fields this save changed, with their new values (null when removed).
+  changes   Json
+  planId    String?
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@index([draftId, createdAt])
+  @@map("onboarding_steps")
   @@schema("public")
 }

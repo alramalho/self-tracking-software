@@ -2,8 +2,8 @@ import { prisma } from "../../utils/prisma";
 import { DAY_MS, realPeople } from "./people";
 import type { Funnel, FunnelPerson, FunnelStepId } from "./types";
 
-// Where people stop in onboarding. There is no step history, only each person's saved onboarding draft
-// (coaching_state.data.draft), so a person counts at the furthest point their draft shows.
+// Where people stop in onboarding: a person counts at the furthest point their saved draft
+// (coaching_state.data.draft) shows. Step-by-step history is in onboarding_steps from 30 Nov 2026.
 
 const STEPS: { id: FunnelStepId; label: string }[] = [
   { id: "signup", label: "Signed up" },
