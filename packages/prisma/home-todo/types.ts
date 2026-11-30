@@ -62,3 +62,9 @@ export type HomeProgressRow = {
   week: { done: number; target: number };
   streak: { stage: "Habit" | "Lifestyle"; value: number; target: number };
 };
+
+/** What fits on a small day tile: rows of one amount ("🗣 35") or up to two bare icons, and how many are left out. */
+export type HomeTileRows = {
+  rows: HomeDayItem[][];
+  hidden: number;
+};

@@ -1,32 +1,30 @@
 import { useNavigate } from "@tanstack/react-router";
 import { Check, ChevronRight } from "lucide-react";
 import { dayNumber, longDate, unitLabel, weekday } from "@tsw/prisma/follow-through/session-format";
+import { tileRows } from "@tsw/prisma/home-todo";
 import { useThemeColors } from "@/hooks/useThemeColors";
 import { cn } from "@/lib/utils";
 import type { HomeDayDetailProps, HomeDayTileProps, HomeItemRowProps, HomeTileItemProps, TwoWeeksProps } from "./types";
 
 // Day tiles and a day's rows, shared by the homepage and each plan's page. Same as the iPhone app.
-/** A day tile has room for two emojis; the rest show as "+n". */
-const TILE_EMOJIS = 2;
-
 /** One thing on a day tile: done as a green square with a tick, planned with its amount, an open slot dashed. */
 function TileItem({ item }: HomeTileItemProps) {
   if (item.kind === "done")
     return (
-      <span className="relative rounded-md bg-green-100 p-1 text-base leading-none dark:bg-green-900">
+      <span className="relative rounded-[5px] bg-green-100 px-0.5 py-0.5 text-[11px] leading-[14px] dark:bg-green-900">
         {item.emoji}
-        <span className="absolute -right-1 -top-1.5 text-sm font-bold text-green-500">✓</span>
+        <span className="absolute -right-[3px] -top-1.5 text-[10px] font-extrabold text-green-500">✓</span>
       </span>
     );
   if (item.kind === "flexible")
     return (
-      <span className="rounded-md border border-dashed border-muted-foreground p-[3px] text-[15px] leading-none">
+      <span className="rounded-[5px] border border-dashed border-muted-foreground px-px py-px text-[11px] leading-[14px]">
         {item.emoji}
       </span>
     );
   return (
-    <span className="truncate text-[13px]">
-      {item.emoji}
+    <span className="truncate text-[11px] leading-[15px]">
+      <span className="text-xs">{item.emoji}</span>
       {item.quantity ? ` ${item.quantity}` : ""}
     </span>
   );
@@ -34,8 +32,7 @@ function TileItem({ item }: HomeTileItemProps) {
 
 function DayTile({ day, selected, onClick, testPrefix }: HomeDayTileProps) {
   const theme = useThemeColors();
-  const shown = day.items.slice(0, TILE_EMOJIS);
-  const more = day.items.length - shown.length;
+  const { rows, hidden } = tileRows(day.items);
   return (
     <button
       type="button"
@@ -44,7 +41,7 @@ function DayTile({ day, selected, onClick, testPrefix }: HomeDayTileProps) {
       aria-pressed={selected}
       onClick={onClick}
       className={cn(
-        "flex min-h-[84px] min-w-0 flex-1 flex-col items-center gap-1.5 rounded-lg border px-0.5 py-1.5",
+        "flex min-h-[84px] min-w-0 flex-1 flex-col items-center gap-[3px] rounded-lg border px-px py-1.5",
         selected ? cn(theme.brightBorder, theme.veryFadedBg) : "border-border bg-card",
         day.isPast && "opacity-55",
       )}
@@ -52,11 +49,15 @@ function DayTile({ day, selected, onClick, testPrefix }: HomeDayTileProps) {
       <span className={cn("text-[10px]", day.isToday ? theme.text : "text-muted-foreground")}>
         {weekday(day.key).toUpperCase()}
       </span>
-      <span className={cn("text-sm font-bold", day.isToday && theme.text)}>{dayNumber(day.key)}</span>
-      {shown.map((item) => (
-        <TileItem key={item.id} item={item} />
+      <span className={cn("-mt-0.5 mb-0.5 text-sm font-bold", day.isToday && theme.text)}>{dayNumber(day.key)}</span>
+      {rows.map((row) => (
+        <span key={row[0].id} className="flex gap-0.5">
+          {row.map((item) => (
+            <TileItem key={item.id} item={item} />
+          ))}
+        </span>
       ))}
-      {more > 0 && <span className="text-[11px] font-semibold text-muted-foreground">+{more}</span>}
+      {hidden > 0 && <span className="text-[10px] font-semibold leading-3 text-muted-foreground">+{hidden}</span>}
     </button>
   );
 }

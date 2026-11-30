@@ -355,6 +355,20 @@ const server = http.createServer(async (req, res) => {
     // Streaks for the summary under the two weeks: one plan building its habit, one past it.
     state.plans[0].progress = { ...state.plans[0].progress, achievement: { streak: 2 } } as any;
     state.plans[1].progress = { ...state.plans[1].progress, achievement: { streak: 6 } } as any;
+    // crowded: two more plans, so most days carry three or four things.
+    if (body.crowded) {
+      const meditate = { id: "meditate", title: "Meditate", emoji: "🧘", measure: "minutes", colorHex: "#14b8a6", userId: "test-user" };
+      const chinese = { id: "chinese", title: "Chinese practice", emoji: "🗣️", measure: "minutes", colorHex: "#ef4444", userId: "test-user" };
+      state.activities = [...state.activities.filter((a: any) => a.id !== "meditate" && a.id !== "chinese"), meditate, chinese] as any;
+      state.plans = [
+        ...state.plans.slice(0, 2),
+        { ...state.plans[0], id: "calm", goal: "meditate", emoji: "🧘", activities: [meditate], timesPerWeek: 4, sortOrder: 2, pauseHistory: [], progress: { weeks: [] } },
+        {
+          ...state.plans[1], id: "mandarin", goal: "Conversational Chinese", emoji: "🇨🇳", activities: [chinese], sortOrder: 3, progress: { weeks: [] },
+          sessions: Array.from({ length: 14 }, (_, offset) => ({ id: `session-zh-${offset}`, activityId: "chinese", date: new Date(Date.now() + offset * day).toISOString(), quantity: 35 + (offset % 3) * 5 })),
+        },
+      ] as any;
+    }
     send({ ok: true });
     return;
   }

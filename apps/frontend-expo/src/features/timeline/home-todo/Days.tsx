@@ -3,33 +3,31 @@ import { router } from "expo-router";
 import { Check, ChevronRight } from "lucide-react-native";
 import { Text } from "@/components/typography/Text";
 import { useColors } from "@/components/ui";
+import { tileRows } from "@tsw/prisma/home-todo";
 import { dayNumber, longDate, unitLabel, weekday } from "@/features/onboarding/design/format";
 import type { HomeDayDetailProps, HomeDayTileProps, HomeItemRowProps, HomeTileItemProps, TwoWeeksProps } from "./types";
 
 // Day tiles and a day's rows, shared by the homepage and each plan's page.
 const GREEN = "#22c55e";
-/** A day tile has room for two emojis; the rest show as "+n". */
-const TILE_EMOJIS = 2;
-
 /** One thing on a day tile: done as a green square with a tick, planned with its amount, an open slot dashed. */
 function TileItem({ item }: HomeTileItemProps) {
   const c = useColors();
   if (item.kind === "done")
     return (
-      <View style={{ backgroundColor: c.dark ? "#14532d" : "#dcfce7", borderRadius: 6, padding: 4 }}>
-        <Text style={{ fontSize: 16 }}>{item.emoji}</Text>
-        <Text style={{ position: "absolute", top: -6, right: -3, color: GREEN, fontWeight: "700" }}>✓</Text>
+      <View style={{ backgroundColor: c.dark ? "#14532d" : "#dcfce7", borderRadius: 5, paddingHorizontal: 2, paddingVertical: 2 }}>
+        <Text style={{ fontSize: 11, lineHeight: 14 }}>{item.emoji}</Text>
+        <Text style={{ position: "absolute", top: -5, right: -3, color: GREEN, fontSize: 10, fontWeight: "800" }}>✓</Text>
       </View>
     );
   if (item.kind === "flexible")
     return (
-      <View style={{ borderWidth: 1, borderStyle: "dashed", borderColor: c.muted, borderRadius: 6, padding: 3 }}>
-        <Text style={{ fontSize: 15 }}>{item.emoji}</Text>
+      <View style={{ borderWidth: 1, borderStyle: "dashed", borderColor: c.muted, borderRadius: 5, paddingHorizontal: 1, paddingVertical: 1 }}>
+        <Text style={{ fontSize: 11, lineHeight: 14 }}>{item.emoji}</Text>
       </View>
     );
   return (
-    <Text numberOfLines={1} style={{ color: c.text, fontSize: 13 }}>
-      {item.emoji}
+    <Text numberOfLines={1} style={{ color: c.text, fontSize: 11, lineHeight: 15 }}>
+      <Text style={{ fontSize: 12 }}>{item.emoji}</Text>
       {item.quantity ? ` ${item.quantity}` : ""}
     </Text>
   );
@@ -37,8 +35,7 @@ function TileItem({ item }: HomeTileItemProps) {
 
 function DayTile({ day, selected, onPress, testPrefix }: HomeDayTileProps) {
   const c = useColors();
-  const shown = day.items.slice(0, TILE_EMOJIS);
-  const more = day.items.length - shown.length;
+  const { rows, hidden } = tileRows(day.items);
   return (
     <Pressable
       testID={`${testPrefix}-${day.key}`}
@@ -52,8 +49,8 @@ function DayTile({ day, selected, onPress, testPrefix }: HomeDayTileProps) {
         minHeight: 84,
         alignItems: "center",
         paddingVertical: 6,
-        paddingHorizontal: 2,
-        gap: 6,
+        paddingHorizontal: 1,
+        gap: 3,
         borderRadius: 8,
         borderWidth: 1,
         borderColor: selected ? c.selectedBorder : day.isToday ? `${c.accent}55` : c.border,
@@ -62,13 +59,17 @@ function DayTile({ day, selected, onPress, testPrefix }: HomeDayTileProps) {
       }}
     >
       <Text style={{ color: day.isToday ? c.accent : c.muted, fontSize: 10 }}>{weekday(day.key).toUpperCase()}</Text>
-      <Text style={{ color: day.isToday ? c.accent : c.text, fontSize: 14, fontWeight: "700" }}>
+      <Text style={{ color: day.isToday ? c.accent : c.text, fontSize: 14, fontWeight: "700", marginTop: -2, marginBottom: 2 }}>
         {dayNumber(day.key)}
       </Text>
-      {shown.map((item) => (
-        <TileItem key={item.id} item={item} />
+      {rows.map((row) => (
+        <View key={row[0].id} style={{ flexDirection: "row", gap: 2 }}>
+          {row.map((item) => (
+            <TileItem key={item.id} item={item} />
+          ))}
+        </View>
       ))}
-      {more > 0 && <Text style={{ color: c.muted, fontSize: 11, fontWeight: "600" }}>+{more}</Text>}
+      {hidden > 0 && <Text style={{ color: c.muted, fontSize: 10, lineHeight: 12, fontWeight: "600" }}>+{hidden}</Text>}
     </Pressable>
   );
 }

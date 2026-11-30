@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { buildPlanWeekProjection } from "@tsw/prisma/plan-week";
-import { homeDays, homeProgress } from "@tsw/prisma/home-todo";
+import { homeDays, homeProgress, tileRows } from "@tsw/prisma/home-todo";
 
 const now = new Date("2026-10-21T12:00:00Z"); // a Wednesday
 const run = { id: "run", title: "Running", emoji: "🏃", measure: "km" };
@@ -125,4 +125,19 @@ test("a plan with nothing this week stays out of the summary", () => {
   const idle = { ...runPlan, id: "idle", sessions: [{ id: "s9", date: "2026-11-30", activityId: "run", quantity: 1 }] };
   const projection = buildPlanWeekProjection({ plans: [idle], entries: [], now, weekCount: 2 });
   assert.deepEqual(homeProgress({ projection, plans: [idle], entries: [] }), []);
+});
+
+test("a day tile pairs bare icons on one row and keeps amounts on their own", () => {
+  const item = (id: string, kind: "scheduled" | "flexible" | "done", quantity?: number) =>
+    ({ id, planId: id, planGoal: "", activityId: id, title: id, emoji: "•", kind, quantity });
+  const busy = [item("zh", "scheduled", 35), item("train", "flexible"), item("calm", "flexible"), item("run", "done"), item("read", "done")];
+  const { rows, hidden } = tileRows(busy);
+  assert.deepEqual(rows.map((row) => row.map((i) => i.id)), [["zh"], ["train", "calm"], ["run", "read"]]);
+  assert.equal(hidden, 0);
+
+  const amounts = [item("a", "scheduled", 1), item("b", "scheduled", 2), item("c", "scheduled", 3), item("d", "flexible")];
+  assert.deepEqual(tileRows(amounts), { rows: [[amounts[0]], [amounts[1]], [amounts[2]]], hidden: 1 });
+
+  // A run planned without an amount is a bare icon too.
+  assert.equal(tileRows([item("run", "scheduled"), item("calm", "flexible")]).rows.length, 1);
 });

@@ -2,7 +2,7 @@
 // Shared by the iPhone app and the web app so both show the same days and the same note.
 import { addDaysToDateKey, getPlanWeekDateKey } from "../plan-week";
 import { HABIT_WEEKS, LIFESTYLE_WEEKS } from "../follow-through/streak";
-import type { HomeDay, HomeDayItem, HomeDaysInput, HomeProgressInput, HomeProgressRow, HomeProgressStreak } from "./types";
+import type { HomeDay, HomeDayItem, HomeDaysInput, HomeProgressInput, HomeProgressRow, HomeProgressStreak, HomeTileRows } from "./types";
 
 export type * from "./types";
 
@@ -106,6 +106,27 @@ const whole = (value: number | undefined, fallback = 0) =>
   typeof value === "number" && Number.isFinite(value) ? Math.max(0, Math.floor(value)) : fallback;
 
 /** The streak and the badge it is heading for. Achievement flags describe the current stage, not whether earlier stages were reached. */
+/** A day tile has room for three rows; anything past them shows as "+n". */
+const TILE_ROWS = 3;
+/** Bare icons side by side on one row; the day tile is too narrow for a third. */
+const ICONS_PER_ROW = 2;
+
+/** An item with an amount gets its own row ("🗣 35"); bare icons (open slots, done) pair up on a row. */
+export function tileRows(items: HomeDayItem[], maxRows = TILE_ROWS): HomeTileRows {
+  const hasAmount = (item: HomeDayItem) => item.kind === "scheduled" && !!item.quantity;
+  const rows: HomeDayItem[][] = [];
+  let shown = 0;
+  for (const item of items) {
+    const last = rows[rows.length - 1];
+    const joinsLast = last && !hasAmount(item) && !last.some(hasAmount) && last.length < ICONS_PER_ROW;
+    if (joinsLast) last.push(item);
+    else if (rows.length < maxRows) rows.push([item]);
+    else break;
+    shown += 1;
+  }
+  return { rows, hidden: items.length - shown };
+}
+
 export function streakProgress(progress: HomeProgressStreak | null | undefined): HomeProgressRow["streak"] {
   const habit = progress?.habitAchievement;
   const lifestyle = progress?.lifestyleAchievement;
