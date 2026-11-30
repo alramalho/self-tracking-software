@@ -3,7 +3,7 @@ import { Platform, Pressable, TextInput, View } from "react-native";
 import DateTimePicker from "@react-native-community/datetimepicker";
 import { Minus, Pencil, Plus } from "lucide-react-native";
 import { Text } from "@/components/typography/Text";
-import { Button, IconButton, useColors } from "@/components/ui";
+import { IconButton, useColors } from "@/components/ui";
 import { localDateTime, parseLocalDate } from "@/core/dates";
 import { LoggingCalendar } from "./LoggingCalendar";
 import { VoiceFillButton } from "./VoiceFillButton";
@@ -17,7 +17,6 @@ export function QuantityStep({
   onDateChange,
   onQuantityChange,
   onVoiceFill,
-  onNext,
 }: QuantityStepProps) {
   const c = useColors();
   const [editTime, setEditTime] = useState(false);
@@ -25,12 +24,7 @@ export function QuantityStep({
   const time = `${String(parsed.getHours()).padStart(2, "0")}:${String(parsed.getMinutes()).padStart(2, "0")}`;
   return (
     <>
-      <View style={{ alignItems: "center", gap: 12 }}>
-        <Text style={{ fontSize: 36, lineHeight: 46 }}>{activity.emoji}</Text>
-        <Text style={{ color: c.muted, fontSize: 12, fontStyle: "italic" }}>
-          📍 {Intl.DateTimeFormat().resolvedOptions().timeZone}
-        </Text>
-      </View>
+      <Text style={{ fontSize: 36, lineHeight: 46, textAlign: "center" }}>{activity.emoji}</Text>
       <LoggingCalendar
         value={parsed}
         onChange={(value) => onDateChange(localDateTime(value))}
@@ -49,7 +43,9 @@ export function QuantityStep({
             minHeight: 36,
           }}
         >
-          <Text style={{ fontSize: 14, color: c.muted }}>at {time}</Text>
+          <Text style={{ fontSize: 14, color: c.muted }}>
+            at {time} · {Intl.DateTimeFormat().resolvedOptions().timeZone}
+          </Text>
           <Pencil size={14} color={c.muted} />
         </Pressable>
         {editTime && (
@@ -211,9 +207,6 @@ export function QuantityStep({
           </Text>
         )}
       </View>
-      <Button disabled={!Number(quantity)} onPress={onNext}>
-        Log Activity
-      </Button>
     </>
   );
 }

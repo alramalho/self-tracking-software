@@ -1,6 +1,7 @@
 import { DifficultyStep } from "./logging/DifficultyStep";
 import { CircleIntroHint } from "@/features/circles/CircleIntroHint";
 import { LoggingDrawer } from "./logging/LoggingDrawer";
+import { NativeSheet, nativeSheetAvailable } from "./logging/NativeSheet";
 import { PhotoStep } from "./logging/PhotoStep";
 import { QuantityStep } from "./logging/QuantityStep";
 import { useEffect, useState } from "react";
@@ -33,7 +34,17 @@ import { MetricLogger } from "../metrics/MetricLogger";
 import type { FriendResult, LoggerProps, LogStep } from "./types";
 import { useAccessChecklist } from "@/features/access/AccessChecklist";
 import { accessRequests } from "@/features/access/model";
-export function Logger({ activity, initialDate, initialQuantity, onLogged, onClose }: LoggerProps) {
+// iOS 26: the whole flow sits in one native Liquid Glass sheet; elsewhere, the drawn sheet.
+export function Logger(props: LoggerProps) {
+  if (!nativeSheetAvailable) return <LoggerFlow {...props} />;
+  return (
+    <NativeSheet onClose={props.onClose}>
+      {(close) => <LoggerFlow {...props} onClose={close} />}
+    </NativeSheet>
+  );
+}
+
+function LoggerFlow({ activity, initialDate, initialQuantity, onLogged, onClose }: LoggerProps) {
   const client = useQueryClient();
   const offline = useOfflineLogs();
   const user = useCurrentUser();
@@ -220,6 +231,13 @@ export function Logger({ activity, initialDate, initialQuantity, onLogged, onClo
       // Inside the sheet's modal, on top until it fades into "Saved": iOS won't open a second modal over it.
       overlay={celebration && <CelebrationOverlay embedded celebration={celebration} onDone={() => setCelebration(undefined)} />}
       titleAlign={step === "photos" ? "left" : "center"}
+      footer={
+        step === "quantity" && (
+          <Button disabled={!Number(quantity)} onPress={next}>
+            Log Activity
+          </Button>
+        )
+      }
       title={
         step === "quantity"
           ? `Log ${activity.title}`
@@ -254,7 +272,6 @@ export function Logger({ activity, initialDate, initialQuantity, onLogged, onClo
             setDate(localDateTime(new Date(year, month - 1, day, hours, minutes)));
             if (fill.description) setDescription(fill.description);
           }}
-          onNext={next}
         />
       )}
       {step === "photos" && (

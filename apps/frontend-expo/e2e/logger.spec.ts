@@ -83,7 +83,7 @@ for (const theme of ["DARK", "LIGHT"]) {
     await expect(page.getByLabel("Quantity", { exact: true })).toHaveValue(
       "45",
     );
-    await expect(page.getByText("at 12:15", { exact: true })).toBeVisible();
+    await expect(page.getByText(/^at 12:15 · /)).toBeVisible();
     await page
       .getByRole("button", { name: "Log Activity", exact: true })
       .click();

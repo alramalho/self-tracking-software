@@ -76,7 +76,8 @@ export function VoiceFillButton({ activity, onFill }: VoiceFillButtonProps) {
           minHeight: 44,
           paddingHorizontal: 18,
           borderRadius: 22,
-          backgroundColor: recording ? "#ef444422" : c.card,
+          // A plain text button; only a recording gets a tint.
+          backgroundColor: recording ? "#ef444422" : "transparent",
           opacity: pressed ? 0.6 : 1,
         })}
       >

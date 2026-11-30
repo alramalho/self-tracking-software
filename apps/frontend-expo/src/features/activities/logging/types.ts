@@ -11,6 +11,8 @@ export interface LoggingDrawerProps {
   scrollToEndOnKeyboard?: boolean;
   onClose: () => void;
   children: ReactNode;
+  /** Pinned under the scrolling content: the sheet's main action. */
+  footer?: ReactNode;
   /** Full-screen layer over the sheet, inside its modal (the log celebration): iOS can't present a second modal on top. */
   overlay?: ReactNode;
 }
@@ -30,7 +32,6 @@ export interface QuantityStepProps {
   onDateChange: (value: string) => void;
   onQuantityChange: (value: string) => void;
   onVoiceFill: (fill: VoiceFill) => void;
-  onNext: () => void;
 }
 
 /** What a spoken note filled in on the log screen. */

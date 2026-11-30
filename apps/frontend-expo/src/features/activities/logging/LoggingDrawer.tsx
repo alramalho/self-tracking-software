@@ -19,20 +19,145 @@ import Animated, {
   withSpring,
   withTiming,
 } from "react-native-reanimated";
-import { useEffect, useRef, useState } from "react";
+import { useContext, useEffect, useRef, useState } from "react";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { X } from "lucide-react-native";
 import { StatusBar } from "expo-status-bar";
 import { Text } from "@/components/typography/Text";
 import { IconButton, useColors } from "@/components/ui";
 import type { LoggingDrawerProps } from "./types";
+import { NativeSheetSlot } from "./nativeSheetContext";
 
 // The curve iOS sheets use: quick out of the gate, long soft landing.
 const SHEET_IN = Easing.bezier(0.32, 0.72, 0, 1);
 
+// The "Done" bar over the number pad, for inputs that name it.
+function DoneBar() {
+  const c = useColors();
+  if (Platform.OS !== "ios") return null;
+  return (
+    <InputAccessoryView nativeID="logging-input-done" backgroundColor={c.bg}>
+      <View
+        style={{
+          alignItems: "flex-end",
+          borderTopWidth: 1,
+          borderColor: c.inputBorder,
+        }}
+      >
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Done editing input"
+          onPress={Keyboard.dismiss}
+          style={{
+            minHeight: 44,
+            paddingHorizontal: 20,
+            justifyContent: "center",
+          }}
+        >
+          <Text style={{ color: c.accent, fontWeight: "600" }}>Done</Text>
+        </Pressable>
+      </View>
+    </InputAccessoryView>
+  );
+}
+
+// Inside a native (Liquid Glass) sheet: draw in place on the glass. The sheet brings its own
+// grabber, drag and keyboard handling; drawers opened from in here get their own modal again.
+function InSheet({
+  slot,
+  title,
+  testID,
+  titleAlign,
+  contentPadding,
+  onClose,
+  children,
+  footer,
+  overlay,
+}: LoggingDrawerProps & { slot: NativeSheetSlot; contentPadding: number }) {
+  const c = useColors();
+  const { height } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
+  const reduced = useReducedMotion();
+  useEffect(() => slot.setOnSwipe(onClose));
+  return (
+    <NativeSheetSlot.Provider value={null}>
+      <View testID={testID} accessibilityViewIsModal // Kept under the full-height detent, where iOS swaps the glass for an opaque sheet.
+        style={{ maxHeight: height - insets.top - 56 }}
+      >
+        <ScrollView
+          style={{ flexShrink: 1 }}
+          keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="on-drag"
+          showsVerticalScrollIndicator={false}
+          contentContainerStyle={{
+            paddingHorizontal: contentPadding,
+            paddingTop: 20,
+            paddingBottom: footer ? 8 : 28,
+            gap: 18,
+          }}
+        >
+          {/* In the flow, not absolute: touches reach it inside the hosted sheet. */}
+          <View
+            style={{
+              flexDirection: "row",
+              alignItems: "center",
+              marginRight: -12,
+              marginBottom: title ? 0 : -44,
+              zIndex: 1,
+            }}
+          >
+            {title && titleAlign === "center" && <View style={{ width: 32 }} />}
+            <Text
+              accessibilityRole={title ? "header" : undefined}
+              style={{
+                flex: 1,
+                color: c.text,
+                fontSize: 24,
+                fontWeight: "700",
+                textAlign: titleAlign,
+              }}
+            >
+              {title ?? ""}
+            </Text>
+            <IconButton label="Close" icon={X} onPress={onClose} />
+          </View>
+          {children}
+        </ScrollView>
+        {footer && (
+          <View style={{ paddingHorizontal: contentPadding, paddingTop: 8, paddingBottom: 12 }}>
+            {footer}
+          </View>
+        )}
+        <DoneBar />
+      </View>
+      {/* Over everything (the celebration), presented from the sheet. */}
+      {overlay && (
+        <Modal transparent visible animationType={reduced ? "none" : "fade"} statusBarTranslucent>
+          {overlay}
+        </Modal>
+      )}
+    </NativeSheetSlot.Provider>
+  );
+}
+
 // A content-sized bottom sheet that behaves like a native one: the dim fades in place while
 // only the sheet slides, the sheet follows a downward drag, and it slides away before closing.
-export function LoggingDrawer({
+export function LoggingDrawer(props: LoggingDrawerProps) {
+  const slot = useContext(NativeSheetSlot);
+  if (slot)
+    return (
+      <InSheet
+        {...props}
+        slot={slot}
+        titleAlign={props.titleAlign ?? "center"}
+        contentPadding={props.contentPadding ?? 24}
+        testID={props.testID ?? "activity-logging-drawer"}
+      />
+    );
+  return <DrawnSheet {...props} />;
+}
+
+function DrawnSheet({
   title,
   testID = "activity-logging-drawer",
   dismissLabel = "Dismiss activity logger",
@@ -42,6 +167,7 @@ export function LoggingDrawer({
   scrollToEndOnKeyboard = true,
   onClose,
   children,
+  footer,
   overlay,
 }: LoggingDrawerProps) {
   const c = useColors();
@@ -202,7 +328,7 @@ export function LoggingDrawer({
             contentContainerStyle={{
               paddingHorizontal: contentPadding,
               paddingTop: 12,
-              paddingBottom: Math.max(insets.bottom, 16) + 16,
+              paddingBottom: footer ? 12 : Math.max(insets.bottom, 16) + 16,
               gap: 20,
             }}
           >
@@ -223,6 +349,18 @@ export function LoggingDrawer({
             )}
             {children}
           </ScrollView>
+          {/* Pinned under the scroll: the main action never ends up below the fold. */}
+          {footer && (
+            <View
+              style={{
+                paddingHorizontal: contentPadding,
+                paddingTop: 8,
+                paddingBottom: Math.max(insets.bottom, 16) + 8,
+              }}
+            >
+              {footer}
+            </View>
+          )}
           {keyboardToolbar && keyboardHeight > 0 && (
             <View
               style={{
@@ -259,33 +397,7 @@ export function LoggingDrawer({
             <IconButton label="Close" icon={X} onPress={close} />
           </View>
         </Animated.View>
-        {Platform.OS === "ios" && (
-          <InputAccessoryView
-            nativeID="logging-input-done"
-            backgroundColor={c.bg}
-          >
-            <View
-              style={{
-                alignItems: "flex-end",
-                borderTopWidth: 1,
-                borderColor: c.inputBorder,
-              }}
-            >
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Done editing input"
-                onPress={Keyboard.dismiss}
-                style={{
-                  minHeight: 44,
-                  paddingHorizontal: 20,
-                  justifyContent: "center",
-                }}
-              >
-                <Text style={{ color: c.accent, fontWeight: "600" }}>Done</Text>
-              </Pressable>
-            </View>
-          </InputAccessoryView>
-        )}
+        <DoneBar />
       </View>
       {overlay}
     </Modal>
