@@ -338,7 +338,7 @@ function LoggerFlow({ activity, initialDate, initialQuantity, onLogged, onClose 
       {step === "saved" && result && (
         <SavedActions
           testID="log-saved"
-          shareMoreLabel={learning ? "What did you cover?" : "Share more"}
+          shareMoreLabel={learning ? "What did you cover?" : "How was it?"}
           onShareMore={() =>
             setShareMore({
               logged: [{ activityId: activity.id, date: dayKey(result.entry.datetime), quantity: result.entry.quantity }],

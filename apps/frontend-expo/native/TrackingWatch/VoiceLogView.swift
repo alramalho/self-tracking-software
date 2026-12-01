@@ -104,7 +104,7 @@ struct VoiceLogView: View {
 
     private var recordingContent: some View {
         VStack(spacing: 10) {
-            Text(isRefinement ? "Say what to change…" : "Listening…")
+            Text(isRefinement ? "Say what to change…" : recordingKind == .followUp ? "How was it?" : "Listening…")
                 .font(.headline)
             if recordingKind == .followUp {
                 followUpGuide
@@ -205,7 +205,7 @@ struct VoiceLogView: View {
                 .font(.headline)
             if !lastSaved.isEmpty {
                 Button(action: shareMore) {
-                    Label("Share more", systemImage: "mic.fill")
+                    Label("How was it?", systemImage: "mic.fill")
                 }
                 .buttonStyle(.borderedProminent)
                 .tint(.blue)

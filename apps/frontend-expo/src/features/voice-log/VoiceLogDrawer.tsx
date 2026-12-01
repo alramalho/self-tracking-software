@@ -661,7 +661,7 @@ export function VoiceLogDrawer({
     catchUp && (phase === "ready" || phase === "recording")
       ? "What did you do?"
       : followUp && (phase === "ready" || phase === "recording")
-      ? learning ? "What did you cover?" : "Share more"
+      ? learning ? "What did you cover?" : "How was it?"
       : phase === "review"
       ? "Review voice note"
       : phase === "processing"

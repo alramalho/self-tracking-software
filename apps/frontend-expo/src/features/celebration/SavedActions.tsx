@@ -24,7 +24,7 @@ export function textOn(hex: string) {
 
 export function SavedActions({
   onShareMore,
-  shareMoreLabel = "Share more",
+  shareMoreLabel = "How was it?",
   onDone,
   doneLabel = "Done",
   children,

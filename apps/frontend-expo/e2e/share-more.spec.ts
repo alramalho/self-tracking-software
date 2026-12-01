@@ -61,6 +61,7 @@ for (const theme of ["DARK", "LIGHT"]) {
     await waitForCelebration(page);
     const shareMore = page.getByTestId("saved-share-more");
     await expect(shareMore).toBeVisible();
+    await expect(shareMore).toContainText("How was it?");
     const box = (await shareMore.boundingBox())!;
     expect(box.width).toBeGreaterThan((page.viewportSize()!.width - 48) * 0.9);
     await page.waitForTimeout(500);
