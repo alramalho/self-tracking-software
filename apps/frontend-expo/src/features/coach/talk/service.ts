@@ -1,12 +1,16 @@
 import { api } from "@/data/api";
-import type { TalkReason, TalkRequest, TalkTurn } from "./types";
+import type { PauseOffer, TalkReason, TalkRequest, TalkTurn } from "./types";
 
 export const nextTurn = async (planId: string, request: TalkRequest) =>
   (await api.post<TalkTurn>(`/follow-through/plans/${encodeURIComponent(planId)}/talk`, request)).data;
 
-/** "Pause until …": the plan pauses through that day and picks up again by itself. */
-export const pausePlan = async (planId: string, until: string) =>
-  (await api.post<{ until: string; backOn: string }>(`/follow-through/plans/${encodeURIComponent(planId)}/pause`, { until })).data;
+/** The coach's pause, accepted: the plan pauses for those days and picks up again by itself (a past stretch is only written down). */
+export const pausePlan = async (planId: string, pause: PauseOffer) =>
+  (await api.post<{ from: string; until: string; backOn: string }>(`/follow-through/plans/${encodeURIComponent(planId)}/pause`, pause)).data;
+
+/** Today's yyyy-MM-dd on this phone. */
+export const todayKey = (d = new Date()) =>
+  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 
 /** "Mon 30 Nov" for a yyyy-MM-dd day. */
 export const dayLabel = (day: string) =>

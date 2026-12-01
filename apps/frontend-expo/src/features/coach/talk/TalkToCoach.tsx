@@ -17,9 +17,9 @@ import { dismissPlanNotifications } from "@/native/notifications/dismiss";
 import { VoiceLogDrawer } from "@/features/voice-log/VoiceLogDrawer";
 import { voiceLogActivityKey } from "@/features/voice-log/types";
 import { usePlan } from "@/data/queries";
-import { dayLabel, endQuiet, nextTurn, openingQuestion, pausePlan } from "./service";
-import { LogDraftCard } from "./LogDraftCard";
-import type { TalkAnswered, TalkToCoachProps, TalkTurn } from "./types";
+import { dayLabel, endQuiet, nextTurn, openingQuestion, pausePlan, todayKey } from "./service";
+import { OfferCard } from "./OfferCard";
+import type { PauseOffer, TalkAnswered, TalkToCoachProps, TalkTurn } from "./types";
 
 /** Screens in a conversation: at most two questions, then the coach's last word. */
 const SCREENS = 3;
@@ -38,8 +38,8 @@ export function TalkToCoach({ planId, reason, missed }: TalkToCoachProps) {
   const [answer, setAnswer] = useState("");
   // "Log it": the sessions they already said are saved ("card"), or the voice note asks what they did ("voice").
   const [logging, setLogging] = useState<"card" | "voice" | null>(null);
-  // "Pause until …" tapped: the plan is paused through this day.
-  const [paused, setPaused] = useState<string | null>(null);
+  // The pause they accepted.
+  const [paused, setPaused] = useState<PauseOffer | null>(null);
   const plan = usePlan(planId).data;
   const ask = useMutation({
     mutationFn: async ({ text, notSure }: { text: string; notSure: boolean }) => {
@@ -56,9 +56,9 @@ export function TalkToCoach({ planId, reason, missed }: TalkToCoachProps) {
   });
   const undo = useMutation({ mutationFn: () => endQuiet(planId), onSuccess: () => close() });
   const pause = useMutation({
-    mutationFn: (until: string) => pausePlan(planId, until),
-    onSuccess: ({ until }) => {
-      setPaused(until);
+    mutationFn: (offer: PauseOffer) => pausePlan(planId, offer),
+    onSuccess: ({ from, until }) => {
+      setPaused({ from, until });
       // The plan card and calendar show the pause straight away.
       void client.invalidateQueries();
     },
@@ -73,8 +73,19 @@ export function TalkToCoach({ planId, reason, missed }: TalkToCoachProps) {
     router.back();
   };
   const busy = ask.isPending || undo.isPending || pause.isPending;
-  const draft = turn?.logIt ? turn.logDraft : null;
+  const draft = turn?.logIt ? turn.logDraft ?? null : null;
   const done = turn?.ask === "none";
+  // What the coach read from their words and offers to do, all shown before they accept: the sessions, the pause.
+  const offeredPause = done && turn?.pause && !paused ? turn.pause : null;
+  const offering = done && (!!turn?.logIt || !!offeredPause);
+  // One tap does all of it: the pause first (so the week standing after the log already knows), then the log.
+  const accept = async () => {
+    if (offeredPause) await pause.mutateAsync(offeredPause);
+    if (turn?.logIt) setLogging(draft ? "card" : "voice");
+  };
+  const acceptLabel = turn?.logIt
+    ? offeredPause ? "Log it and pause" : "Log it"
+    : offeredPause && offeredPause.until >= todayKey() ? `Pause until ${dayLabel(offeredPause.until)}` : "Pause those days";
   const reduced = useReducedMotion();
   const approving = !!turn?.commitment && personality !== "STRATEGIST" && !reduced;
   const send = () => answer.trim() && ask.mutate({ text: answer.trim(), notSure: false });
@@ -87,30 +98,16 @@ export function TalkToCoach({ planId, reason, missed }: TalkToCoachProps) {
       busy={busy}
       onClose={close}
       actions={
-        !turn ? null : done && turn.logIt && draft ? (
+        !turn ? null : offering ? (
           <>
-            <OnboardingButton label="Log it" onPress={() => setLogging("card")} disabled={busy} />
-            <Pressable accessibilityRole="button" disabled={busy} onPress={() => setLogging("voice")} style={{ alignItems: "center", paddingVertical: 6 }}>
-              <Text style={{ color: c.muted, fontSize: 15 }}>Not quite, I'll say it</Text>
-            </Pressable>
-          </>
-        ) : done && turn.logIt ? (
-          <>
-            <OnboardingButton label="Log it" onPress={() => setLogging("voice")} disabled={busy} />
-            <Pressable accessibilityRole="button" disabled={busy} onPress={close} style={{ alignItems: "center", paddingVertical: 6 }}>
-              <Text style={{ color: c.muted, fontSize: 15 }}>Later</Text>
-            </Pressable>
-          </>
-        ) : done && turn.pauseUntil && !paused ? (
-          <>
-            <OnboardingButton
-              label={`Pause until ${dayLabel(turn.pauseUntil)}`}
-              busy={pause.isPending}
-              onPress={() => pause.mutate(turn.pauseUntil!)}
+            <OnboardingButton label={acceptLabel} busy={pause.isPending} onPress={() => void accept().catch(() => {})} disabled={busy} />
+            <Pressable
+              accessibilityRole="button"
               disabled={busy}
-            />
-            <Pressable accessibilityRole="button" disabled={busy} onPress={close} style={{ alignItems: "center", paddingVertical: 6 }}>
-              <Text style={{ color: c.muted, fontSize: 15 }}>Keep it running</Text>
+              onPress={draft ? () => setLogging("voice") : close}
+              style={{ alignItems: "center", paddingVertical: 6 }}
+            >
+              <Text style={{ color: c.muted, fontSize: 15 }}>{draft ? "Not quite, I'll say it" : turn.logIt ? "Later" : "Keep it running"}</Text>
             </Pressable>
           </>
         ) : done ? (
@@ -156,10 +153,12 @@ export function TalkToCoach({ planId, reason, missed }: TalkToCoachProps) {
         {!!turn?.detail && !paused && <Text testID="talk-detail" style={{ color: c.muted, fontSize: 17, lineHeight: 25, textAlign: "center" }}>{turn.detail}</Text>}
         {paused && (
           <Text testID="talk-paused" style={{ color: c.muted, fontSize: 17, lineHeight: 25, textAlign: "center" }}>
-            Paused through {dayLabel(paused)}. It picks up again the day after, and I'll check in that morning.
+            {paused.until < todayKey()
+              ? `Paused ${dayLabel(paused.from)} to ${dayLabel(paused.until)}. Your plan shows it.`
+              : `Paused through ${dayLabel(paused.until)}. It picks up again the day after, and I'll check in that morning.`}
           </Text>
         )}
-        {draft && <LogDraftCard draft={draft} />}
+        {(draft || offeredPause) && <OfferCard draft={draft} pause={offeredPause} />}
         {turn?.ask === "text" && (
           <VoiceTextArea
             testID="talk-answer"

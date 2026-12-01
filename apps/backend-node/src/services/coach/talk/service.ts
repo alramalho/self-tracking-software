@@ -47,6 +47,23 @@ const dayWithin = (value: string, today: string, days: number) =>
   /^\d{4}-\d{2}-\d{2}$/.test(value) && value >= today && value <= format(addDays(parseISO(today), days), "yyyy-MM-dd");
 
 /**
+ * The days a pause offer covers: from the first day they couldn't (at most two weeks back, never after today)
+ * through the last (at most two weeks ahead). A stretch that is already over is still offered, so the plan shows
+ * why those days are empty (1 Dec 2026: "the tattoo kept me off Friday to Sunday" got no pause at all). One day
+ * that is today or already past changes nothing, so it is no offer.
+ */
+export function pauseOffer(turn: Pick<CoachTurn, "pauseFrom" | "until">, today: string) {
+  const back = format(addDays(parseISO(today), -MAX_PAUSE_DAYS), "yyyy-MM-dd");
+  const isDay = (value: string) => /^\d{4}-\d{2}-\d{2}$/.test(value);
+  if (!isDay(turn.until) || !dayWithin(turn.until, back, 2 * MAX_PAUSE_DAYS)) return null;
+  const named = isDay(turn.pauseFrom) && turn.pauseFrom >= back ? turn.pauseFrom : turn.until > today ? today : "";
+  const from = named > today ? today : named;
+  if (!from || from > turn.until) return null;
+  if (from === turn.until && turn.until <= today) return null;
+  return { from, until: turn.until };
+}
+
+/**
  * The owner's rules, enforced after the model: at most two questions, "not sure" always ends with an
  * ask-again, a named day ends with a commitment the coach checks on, and quiet days are real dates.
  * Once the conversation is over the plan's alert is answered: until the committed or return day, or
@@ -59,16 +76,16 @@ export function settleTurn(turn: CoachTurn, request: TalkRequest, today: string,
   const answered = request.turns.length;
   let action = request.notSure ? "ask_again" : turn.action;
   // Did it, didn't log: no question and no date, the app opens logging. The alert counts as answered.
-  const logIt = action === "log";
-  if (logIt) action = "none";
-  const limit = action === "commit" ? MAX_COMMIT_DAYS : action === "pause" ? MAX_PAUSE_DAYS : MAX_QUIET_DAYS;
-  let until = dayWithin(turn.until, today, limit) ? turn.until : "";
-  // A pause is only an offer, and only for a day after today (pausing just today changes nothing).
-  const pauseUntil = action === "pause" && until > today ? until : null;
+  // It can come with a pause ("gym Monday, the tattoo kept me off before that"): then both are offered.
+  const logIt = !request.notSure && (action === "log" || turn.didSessions);
+  if (action === "log") action = "none";
+  const pause = action === "pause" ? pauseOffer(turn, today) : null;
   if (action === "pause") action = "none";
+  const limit = action === "commit" ? MAX_COMMIT_DAYS : MAX_QUIET_DAYS;
+  let until = dayWithin(turn.until, today, limit) ? turn.until : "";
   if (action === "ask_again" && !until) until = format(addDays(parseISO(today), ASK_AGAIN_DAYS), "yyyy-MM-dd");
   if (action !== "none" && !until) action = "none";
-  const asks = turn.ask === "text" && answered < MAX_QUESTIONS && !request.notSure && action !== "commit" && !logIt && !pauseUntil;
+  const asks = turn.ask === "text" && answered < MAX_QUESTIONS && !request.notSure && action !== "commit" && !logIt && !pause;
   const ask = asks ? "text" : "none";
   const commitDay = action === "commit" ? until : null;
   const checkAt = commitDay ? resolveCheckTime(commitDay, today, turn.checkAt, times) : null;
@@ -89,7 +106,8 @@ export function settleTurn(turn: CoachTurn, request: TalkRequest, today: string,
     commitment: commitDay ? { day: commitDay, checkAt } : null,
     logIt,
     logDraft: null,
-    pauseUntil,
+    pause,
+    pauseUntil: pause && pause.until > today ? pause.until : null,
   };
   const why: Record<string, PlanQuiet["why"]> = { quiet: "away", ask_again: "not_sure", commit: "committed" };
   const quiet: Omit<PlanQuiet, "at"> | null =

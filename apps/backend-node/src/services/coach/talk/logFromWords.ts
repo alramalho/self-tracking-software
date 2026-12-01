@@ -14,6 +14,19 @@ const JEV_MODEL = "typesafe-ai/jev";
 export const MIN_EXTRACTED_CONFIDENCE = 0.8;
 /** Jev's probability that their words plainly state that day and that amount. Set with scripts/coach-journeys/log-from-words.ts. */
 export const MIN_JEV_PROBABILITY = 0.8;
+/**
+ * When Jev turns the whole list down, the sessions the extractor is this sure of get one more Jev check on their own
+ * (1 Dec 2026: "gym on Monday … a tattoo Thursday, so Thursday I was there" — Monday at 0.95, a guessed Thursday at
+ * 0.85; the guess sank the list and the owner got a bare "Log it" for a session he had plainly said).
+ */
+export const MIN_SUBSET_CONFIDENCE = 0.9;
+/**
+ * Jev's bar when every session is that plain: a veto on clear guesses, not a second judge. Set with log-from-words.ts
+ * (1 Dec 2026): right lists of plain sessions scored 0.52–0.77 ("gym Monday" with a doubtful Thursday left off, "an
+ * hour every day since Monday"), lists resting on a guess 0.09–0.37, and the extractor's plain sessions were never
+ * wrong. The card only offers: they accept it or say it again.
+ */
+export const MIN_JEV_PLAIN = 0.45;
 const JEV_TIMEOUT_MS = 6000;
 
 type Candidate = VoiceLogActivity & { title: string; measure: string };
@@ -26,7 +39,9 @@ type Candidate = VoiceLogActivity & { title: string; measure: string };
  */
 export function keepSure<T extends Candidate>(candidates: T[], jev: number): T[] {
   const sure = candidates.every((a) => a.confidence >= MIN_EXTRACTED_CONFIDENCE && !a.estimatedFrom && !a.detailsOnly);
-  return candidates.length && sure && jev >= MIN_JEV_PROBABILITY ? candidates : [];
+  // The extractor plainly sure of every session needs less from Jev: the card is only an offer they accept or correct.
+  const plain = candidates.every((a) => a.confidence >= MIN_SUBSET_CONFIDENCE);
+  return candidates.length && sure && jev >= (plain ? MIN_JEV_PLAIN : MIN_JEV_PROBABILITY) ? candidates : [];
 }
 
 const dayWords = (date: string, today: string) => {
@@ -34,6 +49,13 @@ const dayWords = (date: string, today: string) => {
   const name = format(parseISO(date), "EEEE d MMMM");
   return date === today ? `today (${name})` : date === yesterday ? `yesterday (${name})` : name;
 };
+
+/**
+ * "once" for one session of a plan counted in sessions: "1 sessions" read to Jev as an amount they never said, and it
+ * turned down "went to the gym Monday" (0.24, 1 Dec 2026).
+ */
+const amountWords = (a: Candidate) =>
+  a.quantity === 1 && /^(sessions?|times?|workouts?|classes|class|visits?)$/i.test(a.measure.trim()) ? "once" : `${a.quantity} ${a.measure}`;
 
 /** Jev reads their words and the list once: is this exactly what they said they did? */
 export async function jevConfirms(said: string, today: string, candidates: Candidate[]): Promise<number> {
@@ -44,13 +66,13 @@ export async function jevConfirms(said: string, today: string, candidates: Candi
       state: JSON.stringify({
         today: dayWords(today, today),
         whatTheySaid: said,
-        whatWeWouldLog: candidates.map((a) => `${a.title}: ${a.quantity} ${a.measure} on ${dayWords(a.date, today)}`),
+        whatWeWouldLog: candidates.map((a) => `${a.title}: ${amountWords(a)} on ${dayWords(a.date, today)}`),
       }),
       questions: {
         matches: {
           type: "boolean" as const,
           instructions:
-            "The app is about to log whatWeWouldLog as sessions the person did. Is every entry something they said they did, on that day, with that amount (or the same amount in other words, like 'half an hour' for 30 minutes), and is nothing logged that they didn't say? Answer no if any entry rests on a guess: a range of amounts, a vague frequency ('almost daily', 'a few times', 'here and there'), a plan or a wish.",
+            "The app is about to log whatWeWouldLog as sessions the person did. Is every entry something they said they did, on that day, with that amount (or the same amount in other words, like 'half an hour' for 30 minutes; going or doing it once, like 'went to the gym on Monday', is one session and needs no number), and is nothing logged that they didn't say? Answer no if any entry rests on a guess: a range of amounts, a vague frequency ('almost daily', 'a few times', 'here and there'), a day they didn't name, a plan or a wish. Leaving out something they said is fine: only what is on the list counts.",
         },
       },
       maxRetries: 0,
@@ -65,7 +87,13 @@ export async function jevConfirms(said: string, today: string, candidates: Candi
   }
 }
 
-/** The extractor reads their words, Jev checks each session, and only the sure ones stay. */
+/** The sessions worth a second Jev check when the whole list failed: the plainly said ones, if they're not all of it. */
+export function plainSubset<T extends Candidate>(candidates: T[]): T[] {
+  const plain = candidates.filter((a) => a.confidence >= MIN_SUBSET_CONFIDENCE && !a.estimatedFrom && !a.detailsOnly);
+  return plain.length < candidates.length ? plain : [];
+}
+
+/** The extractor reads their words, Jev checks the list, and only a list Jev agrees with stays. */
 export async function sureSessions(said: string, now: Date, timezone: string, catalog: VoiceLogActivityContext[]) {
   const { extraction, costUsd } = await extractVoiceLog({
     transcript: said,
@@ -80,8 +108,13 @@ export async function sureSessions(said: string, now: Date, timezone: string, ca
     const { title, emoji, measure } = byId.get(a.activityId)!;
     return { ...a, title, emoji, measure };
   });
-  const jev = await jevConfirms(said, localDate(now, timezone), candidates);
-  return { extraction, candidates, jev, kept: keepSure(candidates, jev), costUsd };
+  const today = localDate(now, timezone);
+  const jev = await jevConfirms(said, today, candidates);
+  const kept = keepSure(candidates, jev);
+  const subset = kept.length ? [] : plainSubset(candidates);
+  if (!subset.length) return { extraction, candidates, jev, kept, costUsd };
+  const subsetJev = await jevConfirms(said, today, subset);
+  return { extraction, candidates, jev, subsetJev, kept: keepSure(subset, subsetJev), costUsd };
 }
 
 /** The plan's activities as the voice-log extractor sees them: what was logged lately and what was planned. */
@@ -134,8 +167,9 @@ export async function logFromWords(userId: string, planId: string, said: string,
     const catalog = await planCatalog(userId, planId, timezone, now);
     if (!catalog.length) return null;
     const today = localDate(now, timezone);
-    const { extraction, jev, kept } = await sureSessions(said, now, timezone, catalog);
-    recordVoiceLogSample({ kind: "talk", userId, planId, timezone, localDate: today, transcript: said, extraction, jev, kept: kept.length });
+    const { extraction, jev, kept, ...rest } = await sureSessions(said, now, timezone, catalog);
+    const subsetJev = "subsetJev" in rest ? rest.subsetJev : undefined;
+    recordVoiceLogSample({ kind: "talk", userId, planId, timezone, localDate: today, transcript: said, extraction, jev, subsetJev, kept: kept.length });
     if (!kept.length) return null;
     return {
       clientRequestId: randomUUID(),

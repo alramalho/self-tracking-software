@@ -23,7 +23,11 @@ export const turnSchema = z.object({
   placeholder: z.string().describe("Example answer for the text field, 2 to 4 words. Empty when ask is none."),
   action: z
     .enum(["none", "quiet", "ask_again", "commit", "log", "pause"])
-    .describe("commit: they named the day of their next session. quiet: away until a day. ask_again: not sure yet. log: they say they did it but didn't log it. pause: their body keeps them from it for some days; offer to pause the plan until a day."),
-  until: z.string().describe("yyyy-MM-dd for commit, quiet, ask_again or pause, else empty."),
+    .describe("commit: they named the day of their next session. quiet: away until a day. ask_again: not sure yet. log: they say they did it but didn't log it. pause: their body keeps (or kept) them from it for some days; offer to pause the plan for those days."),
+  until: z.string().describe("yyyy-MM-dd for commit, quiet, ask_again, or the last day of a pause (may be in the past). Else empty."),
+  pauseFrom: z.string().describe("For pause: yyyy-MM-dd of the first day their body kept them from it (may be in the past, never after today). Else empty."),
+  didSessions: z
+    .boolean()
+    .describe("true when their words say they did one or more sessions that aren't logged yet, whatever the action (also with pause)."),
   checkAt: z.string().describe("For commit: HH:mm when you'll check the session happened. Else empty."),
 });

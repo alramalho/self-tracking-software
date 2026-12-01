@@ -7,15 +7,17 @@ import { changeState } from "../../follow-through/store";
 import { FollowThroughInputError } from "../../follow-through/errors";
 import { monitoringState } from "../monitoring/model";
 import { zoned } from "./commitment";
-import { MAX_PAUSE_DAYS } from "./service";
+import { pauseOffer } from "./service";
 
 /**
  * "Pause until Monday", tapped after the coach offered it (27 Nov 2026: the owner had a fresh tattoo, the coach
- * only said "Let the tattoo heal" and nothing on the plan changed). The plan is paused through that day, so its
- * card and calendar show it, and it picks up again by itself the day after. The coach stays quiet until then
- * and checks in once that morning, like after a trip. The streak is untouched: missed weeks still count.
+ * only said "Let the tattoo heal" and nothing on the plan changed). The plan is paused from `from` (today when
+ * not given) through `until`, so its card and calendar show it, and it picks up again by itself the day after.
+ * The coach stays quiet until then and checks in once that morning, like after a trip. A stretch that is already
+ * over (1 Dec 2026: "the tattoo kept me off Friday to Sunday", said on Tuesday) is only written down, so the
+ * calendar shows why those days are empty; the plan keeps running. The streak is untouched either way.
  */
-export async function pausePlanUntil(userId: string, planId: string, until: string, now = new Date()) {
+export async function pausePlanUntil(userId: string, planId: string, until: string, now = new Date(), from?: string) {
   const [user, plan, row] = await Promise.all([
     prisma.user.findUniqueOrThrow({ where: { id: userId }, select: { timezone: true } }),
     prisma.plan.findFirst({ where: { id: planId, userId, deletedAt: null }, select: { pauseHistory: true, isPaused: true } }),
@@ -25,18 +27,28 @@ export async function pausePlanUntil(userId: string, planId: string, until: stri
   const support = (row?.data as FollowThroughState | undefined)?.supports?.[planId];
   const clock = { timezone: support?.timezone || user.timezone || "Europe/Berlin", morning: support?.preferences.dayReminderTime ?? "09:00" };
   const today = formatInTimeZone(now, clock.timezone, "yyyy-MM-dd");
-  const latest = format(addDays(parseISO(today), MAX_PAUSE_DAYS), "yyyy-MM-dd");
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(until) || until <= today || until > latest)
-    throw new FollowThroughInputError("Pick a day within the next two weeks");
+  const offer = pauseOffer({ pauseFrom: from ?? today, until }, today);
+  if (!offer) throw new FollowThroughInputError("Pick days within two weeks of today");
 
-  const backOn = format(addDays(parseISO(until), 1), "yyyy-MM-dd");
+  const backOn = format(addDays(parseISO(offer.until), 1), "yyyy-MM-dd");
   const history = (plan.pauseHistory as PlanPause[] | null) ?? [];
+  const startsAt = (day: string) => (day === today ? now : zoned(day, "00:00", clock)).toISOString();
+  if (offer.until < today) {
+    // Already over: written down in date order, the plan as it is.
+    const pause: PlanPause = { pausedAt: startsAt(offer.from), resumedAt: zoned(backOn, "00:00", clock).toISOString(), reason: "coach", until: offer.until };
+    const ordered = [...history, pause].sort((a, b) => Date.parse(a.pausedAt) - Date.parse(b.pausedAt));
+    // An open pause stays last: the app reads the current pause from the end.
+    const open = plan.isPaused ? history.at(-1) : undefined;
+    const pauseHistory = open ? [...ordered.filter((p) => p !== open), open] : ordered;
+    await prisma.plan.update({ where: { id: planId }, data: { pauseHistory: pauseHistory as never } });
+    return { from: offer.from, until: offer.until, backOn };
+  }
   const open = plan.isPaused ? history.at(-1) : undefined;
   const pause: PlanPause = {
-    pausedAt: open?.pausedAt ?? now.toISOString(),
+    pausedAt: open?.pausedAt ?? startsAt(offer.from),
     resumedAt: null,
     reason: "coach",
-    until,
+    until: offer.until,
     resumeAt: zoned(backOn, "00:00", clock).toISOString(),
   };
   await prisma.plan.update({
@@ -45,11 +57,11 @@ export async function pausePlanUntil(userId: string, planId: string, until: stri
   });
   await changeState(userId, async (state) => {
     const monitoring = (state.monitoring ??= monitoringState());
-    monitoring.quiet = { ...monitoring.quiet, [planId]: { until, why: "paused", at: now.toISOString() } };
+    monitoring.quiet = { ...monitoring.quiet, [planId]: { until: offer.until, why: "paused", at: now.toISOString() } };
     monitoring.reminders = (monitoring.reminders ?? []).filter((r) => r.planId !== planId || r.sentAt);
     monitoring.reminders.push({ planId, dueAt: zoned(backOn, clock.morning, clock).toISOString(), kind: "return", bookedAt: now.toISOString() });
   });
-  return { until, backOn };
+  return { from: offer.from, until: offer.until, backOn };
 }
 
 /** Plans whose coach pause has run out pick up again (the hourly job). Pauses without an end stay. */

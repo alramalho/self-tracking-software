@@ -1,13 +1,17 @@
 import type { AxiosInstance } from "axios";
-import type { TalkLogDraft, TalkReason, TalkRequest, TalkTurn } from "./types";
+import type { PauseOffer, TalkLogDraft, TalkReason, TalkRequest, TalkTurn } from "./types";
 
 // Same calls and opening questions as the iPhone app (features/coach/talk/service.ts).
 export const nextTurn = async (api: AxiosInstance, planId: string, request: TalkRequest) =>
   (await api.post<TalkTurn>(`/follow-through/plans/${encodeURIComponent(planId)}/talk`, request)).data;
 
-/** "Pause until …": the plan pauses through that day and picks up again by itself. */
-export const pausePlan = async (api: AxiosInstance, planId: string, until: string) =>
-  (await api.post<{ until: string; backOn: string }>(`/follow-through/plans/${encodeURIComponent(planId)}/pause`, { until })).data;
+/** The coach's pause, accepted: the plan pauses for those days and picks up again by itself (a past stretch is only written down). */
+export const pausePlan = async (api: AxiosInstance, planId: string, pause: PauseOffer) =>
+  (await api.post<{ from: string; until: string; backOn: string }>(`/follow-through/plans/${encodeURIComponent(planId)}/pause`, pause)).data;
+
+/** Today's yyyy-MM-dd in this browser. */
+export const todayKey = (d = new Date()) =>
+  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 
 /** "Log it" on the coach's card: saved like a voice note, and the plan's alert is answered. */
 export async function saveLogDraft(api: AxiosInstance, planId: string, draft: TalkLogDraft) {

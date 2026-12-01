@@ -454,8 +454,14 @@ export function VoiceLogDrawer({
   const notIncludedItems =
     preview?.unresolved.filter((item) => !isCoachContextItem(item)) ?? [];
 
+  // Swiping the sheet down (or ✕) while it listens or reads the note stops and throws the note away: ignoring it
+  // made the sheet pop straight back up (owner, 1 Dec 2026). Only a save in flight keeps it open.
   function close() {
-    if (busy || phase === "recording") return;
+    if (phase === "committing") return;
+    if (phase === "recording" || phase === "processing" || recorder.isWorking) {
+      void discard();
+      return;
+    }
     onClose();
   }
 

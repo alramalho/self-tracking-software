@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { endOfWeek, settleTurn } from "./service";
+import { endOfWeek, pauseOffer, settleTurn } from "./service";
 import { talkRequestSchema } from "./schema";
 import type { CoachTurn } from "./types";
 
@@ -13,6 +13,8 @@ const turn = (over: Partial<CoachTurn> = {}): CoachTurn => ({
   action: "none",
   until: "",
   checkAt: "",
+  pauseFrom: "",
+  didSessions: false,
   ...over,
 });
 const request = (over: object = {}) => talkRequestSchema.parse({ reason: "travel", ...over });
@@ -47,7 +49,14 @@ describe("settleTurn", () => {
       TODAY,
     );
     expect(over).toBe(true);
-    expect(shown).toMatchObject({ ask: "none", pauseUntil: "2026-11-09", quietUntil: null, commitment: null, logIt: false });
+    expect(shown).toMatchObject({
+      ask: "none",
+      pause: { from: TODAY, until: "2026-11-09" },
+      pauseUntil: "2026-11-09",
+      quietUntil: null,
+      commitment: null,
+      logIt: false,
+    });
     expect(shown.detail).not.toContain("?");
     expect(quiet).toEqual({ until: WEEK_END, why: "answered" });
   });
@@ -57,6 +66,23 @@ describe("settleTurn", () => {
       const { shown } = settleTurn(turn({ ask: "none", action: "pause", until }), request({ reason: "sick" }), TODAY);
       expect(shown.pauseUntil).toBeNull();
     }
+  });
+
+  it("did a session and couldn't train for days: offers the log and the pause together (owner, 1 Dec 2026)", () => {
+    const said = [{ say: "What's on your mind?", answer: "Gym on Monday. Tattoo Thursday, so no training Friday to Sunday." }];
+    const { shown, quiet, over } = settleTurn(
+      turn({ say: "Good, Monday counts.", detail: "I'll log Monday and pause Friday to Sunday.", ask: "none", action: "pause", pauseFrom: "2026-11-27", until: "2026-11-29", didSessions: true }),
+      request({ reason: "talk", turns: said }),
+      "2026-12-01",
+    );
+    expect(over).toBe(true);
+    expect(shown).toMatchObject({ ask: "none", logIt: true, pause: { from: "2026-11-27", until: "2026-11-29" }, pauseUntil: null });
+    expect(quiet).toEqual({ until: "2026-12-05", why: "answered" });
+  });
+
+  it("'not sure yet' never logs", () => {
+    const { shown } = settleTurn(turn({ ask: "none", action: "log", didSessions: true }), request({ notSure: true }), TODAY);
+    expect(shown.logIt).toBe(false);
   });
 
   it("lets the coach ask its first question", () => {
@@ -178,5 +204,27 @@ describe("settleTurn", () => {
   it("turns semicolons into full stops", () => {
     const { shown } = settleTurn(turn({ say: "Motivation slipped; when is your next session?" }), request(), TODAY);
     expect(shown.say).toBe("Motivation slipped. When is your next session?");
+  });
+});
+
+describe("pauseOffer", () => {
+  const today = "2026-12-01";
+  it("a stretch already over, a stretch still going, and one from today", () => {
+    expect(pauseOffer({ pauseFrom: "2026-11-27", until: "2026-11-29" }, today)).toEqual({ from: "2026-11-27", until: "2026-11-29" });
+    expect(pauseOffer({ pauseFrom: "2026-11-29", until: "2026-12-04" }, today)).toEqual({ from: "2026-11-29", until: "2026-12-04" });
+    expect(pauseOffer({ pauseFrom: "", until: "2026-12-04" }, today)).toEqual({ from: today, until: "2026-12-04" });
+  });
+
+  it("a start after today starts today; a start after the end, or a single past day, is no offer", () => {
+    expect(pauseOffer({ pauseFrom: "2026-12-03", until: "2026-12-06" }, today)).toEqual({ from: today, until: "2026-12-06" });
+    expect(pauseOffer({ pauseFrom: "2026-11-29", until: "2026-11-28" }, today)).toBeNull();
+    expect(pauseOffer({ pauseFrom: "2026-11-29", until: "2026-11-29" }, today)).toBeNull();
+    expect(pauseOffer({ pauseFrom: today, until: today }, today)).toBeNull();
+    expect(pauseOffer({ pauseFrom: "", until: "2026-11-29" }, today)).toBeNull();
+  });
+
+  it("never more than two weeks either side", () => {
+    expect(pauseOffer({ pauseFrom: "2026-11-10", until: "2026-11-20" }, today)).toBeNull();
+    expect(pauseOffer({ pauseFrom: today, until: "2026-12-20" }, today)).toBeNull();
   });
 });

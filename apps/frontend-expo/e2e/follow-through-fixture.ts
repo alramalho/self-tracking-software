@@ -213,9 +213,32 @@ export function followThroughFixture(
       };
       return end({ say: "That's real practice. Let's get it logged.", detail: "", logIt: true, logDraft }, "answered");
     }
+    const dayOffset = (n: number) => {
+      const d = new Date(Date.now() + n * 86400000);
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+    };
+    // Went yesterday, and a tattoo kept them off the days before (owner, 1 Dec 2026): the session and the pause, both offered.
+    if (/tattoo/i.test(said) && /went|gym/i.test(said)) {
+      const plan = state.plans.find((p: any) => p.id === talk[1]);
+      const activity = plan?.activities[0];
+      const yesterday = dayOffset(-1);
+      const logDraft = {
+        clientRequestId: "00000000-0000-4000-8000-000000000002",
+        transcript: said,
+        activities: [{ activityId: activity.id, title: activity.title, emoji: activity.emoji, measure: activity.measure, quantity: 45, date: yesterday, time: null, description: null, difficulty: null, estimatedFrom: null, confidence: 0.95 }],
+        metrics: [],
+        planMatches: [],
+        note: { title: "Told the coach", text: said, date: today, confidence: 1 },
+        unresolved: [],
+      };
+      return end(
+        { say: "Good, yesterday counts.", detail: "I'll log it and pause the days the tattoo kept you off.", logIt: true, logDraft, pause: { from: dayOffset(-4), until: dayOffset(-2) } },
+        "answered",
+      );
+    }
     // Their body keeps them from it for a few days: one warm line and the offer to pause.
     if (/tattoo|sprain/i.test(said))
-      return end({ say: "Let the tattoo heal.", detail: "I can pause the plan until Monday.", pauseUntil: new Date(Date.now() + 3 * 86400000).toISOString().slice(0, 10) }, "answered");
+      return end({ say: "Let the tattoo heal.", detail: "I can pause the plan until Monday.", pause: { from: today, until: dayOffset(3) } }, "answered");
     // Did it, didn't log: one line and "Log it", no question.
     if (/been doing it|didn't log/i.test(said))
       return end({ say: "Good, let's get it logged.", detail: "", logIt: true }, "answered");
@@ -240,11 +263,23 @@ export function followThroughFixture(
   const pausePlan = path.match(/^\/follow-through\/plans\/([^/]+)\/pause$/);
   if (pausePlan && method === "POST") {
     const plan = state.plans.find((p: any) => p.id === pausePlan[1]);
-    plan.isPaused = true;
-    plan.pauseHistory = [...(plan.pauseHistory ?? []), { pausedAt: new Date().toISOString(), resumedAt: null, reason: "coach", until: body.until }];
-    support.monitoring = { reviewed: {}, consideredEntries: {}, pausedPlanIds: [], requests: [], ...support.monitoring } as typeof support.monitoring;
-    support.monitoring!.quiet = { ...support.monitoring!.quiet, [pausePlan[1]]: { until: body.until, why: "paused", at: new Date().toISOString() } };
-    return { until: body.until, backOn: body.until };
+    const now = new Date();
+    const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+    const from = body.from ?? today;
+    const over = body.until < today;
+    const back = new Date(`${body.until}T00:00:00`);
+    back.setDate(back.getDate() + 1);
+    // A stretch already over is only written down; one still going pauses the plan.
+    plan.isPaused = plan.isPaused || !over;
+    plan.pauseHistory = [
+      ...(plan.pauseHistory ?? []),
+      { pausedAt: new Date(`${from}T00:00:00`).toISOString(), resumedAt: over ? back.toISOString() : null, reason: "coach", until: body.until },
+    ];
+    if (!over) {
+      support.monitoring = { reviewed: {}, consideredEntries: {}, pausedPlanIds: [], requests: [], ...support.monitoring } as typeof support.monitoring;
+      support.monitoring!.quiet = { ...support.monitoring!.quiet, [pausePlan[1]]: { until: body.until, why: "paused", at: new Date().toISOString() } };
+    }
+    return { from, until: body.until, backOn: body.until };
   }
   // "Yes, log it" once the logs are saved: the alert is answered for the week.
   const caughtUp = path.match(/^\/follow-through\/plans\/([^/]+)\/caught-up$/);

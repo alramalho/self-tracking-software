@@ -163,3 +163,31 @@ for (const theme of ["DARK", "LIGHT"]) {
     await page.screenshot({ path: `test-results/plan-paused-${theme}.png` });
   });
 }
+
+for (const theme of ["DARK", "LIGHT"]) {
+  test(`went yesterday, a tattoo kept them off before: the session and the pause are both on the card, one tap does both, in ${theme}`, async ({ page, request }) => {
+    test.setTimeout(60000);
+    await request.post(`${API}/__reset`);
+    await request.patch(`${API}/users/user`, { headers, data: { themeMode: theme, themeBaseColor: "AMBER" } });
+    await request.post(`${API}/__plan-nudges`, { headers, data: {} });
+    await page.goto("/coach");
+    await page.getByRole("button", { name: quietGuitar }).click();
+    await page.getByTestId("coach-item-not-lately").click();
+    await page.getByRole("button", { name: "Something else", exact: true }).click();
+    await page.getByTestId("talk-answer").fill("I went yesterday. I did a tattoo before that, so I didn't play for three days.");
+    await page.getByRole("button", { name: "Send", exact: true }).click();
+    await expect(page.getByTestId("talk-log-draft")).toContainText("Yesterday");
+    await expect(page.getByTestId("talk-pause-offer")).toContainText("Pause the plan");
+    await expect(page.getByTestId("talk-pause-offer")).toContainText(" – ");
+    await page.waitForTimeout(1500);
+    await page.screenshot({ path: `test-results/talk-log-and-pause-${theme}.png` });
+    await page.getByRole("button", { name: "Log it and pause", exact: true }).click();
+    await waitForCelebration(page);
+    const requests = (await (await request.get(`${API}/__state`)).json()).requests as any[];
+    const paused = requests.find((r) => r.path.endsWith("/pause")).body;
+    expect(paused.from < paused.until).toBe(true);
+    expect(requests.find((r) => r.path === "/voice-logs/commit").body.activities).toEqual([expect.objectContaining({ activityId: "guitar", quantity: 45 })]);
+    await page.waitForTimeout(600);
+    await page.screenshot({ path: `test-results/talk-log-and-pause-saved-${theme}.png` });
+  });
+}

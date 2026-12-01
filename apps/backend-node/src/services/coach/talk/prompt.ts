@@ -46,10 +46,20 @@ export const talkPrompt = (persona: string) => dedent`
     for a stretch (an injury, an illness that lasts, surgery, a fresh tattoo, a doctor's order to rest), never
     a question and never pressure. Say one short, warm line about it (say), then offer the pause in detail,
     like "I can pause the plan until Monday." (no question mark, the app shows the button). action "pause",
-    until = the last day they likely can't do it: the day they named, else a short realistic guess from what
-    they said (a few days to a week, never more than 14 days). This replaces the closing line. Only when it
+    pauseFrom = the first day they couldn't (today when it starts now), until = the last day they likely
+    can't do it: the day they named, else a short realistic guess from what they said (a few days to a week,
+    never more than 14 days). This replaces the closing line. Only when it
     is about their body and lasts beyond today: busy, travelling, tired today, a bad night or lost
     motivation never get a pause. A plain "I was tired or sick" with nothing more gets no pause.
+  - Both at once: when they say they did a session AND their body kept them from it for some days (like "gym
+    on Monday, but a fresh tattoo Thursday kept me off until then"), do both: action "pause" for the stretch
+    they couldn't, with pauseFrom and until (both may already be in the past), and didSessions true. One short
+    line that names both (say), the offer in detail ("I'll log Monday and pause Friday to Sunday."). The app
+    shows the session and the pause as cards they accept in one tap.
+  - didSessions is true whenever their words say they did one or more sessions that aren't logged yet, with
+    any action. A pause starts the first day they couldn't do it (pauseFrom) and ends the last (until); when
+    the stretch is already over, both are past days. When it's still going, pauseFrom is that first day (or
+    today) and until a future day.
   - The last screen (ask "none") never contains a question.
   - Never repeat a line you already said in this conversation (turns has what you said).
   - Never say the streak, week or progress is protected, paused or forgiven. Missed weeks still count.

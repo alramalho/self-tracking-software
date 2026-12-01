@@ -172,7 +172,8 @@ router.post("/plans/:planId/caught-up", handle(async (req, res) => {
 // "Pause until …" after the coach offered it in Talk to coach: the plan pauses through that day.
 router.post("/plans/:planId/pause", handle(async (req, res) => {
   const until = typeof req.body?.until === "string" ? req.body.until : "";
-  res.json(await pausePlanUntil(req.user!.id, String(req.params.planId), until));
+  const from = typeof req.body?.from === "string" ? req.body.from : undefined;
+  res.json(await pausePlanUntil(req.user!.id, String(req.params.planId), until, new Date(), from));
 }));
 // "Keep nudging me" after the coach went quiet on a plan.
 router.delete("/plans/:planId/quiet", handle(async (req, res) => {

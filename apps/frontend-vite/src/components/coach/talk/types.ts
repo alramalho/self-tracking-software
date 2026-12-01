@@ -16,8 +16,14 @@ export interface TalkTurn {
   logIt?: boolean;
   /** With logIt: the sessions their words already said, sure enough to save in one tap. Null: "Log it" opens logging. */
   logDraft?: TalkLogDraft | null;
-  /** The coach offers to pause the plan through this day; nothing changes until they tap it. */
-  pauseUntil?: string | null;
+  /** The coach offers to pause the plan for these days (both may be past); nothing changes until they tap it. */
+  pause?: PauseOffer | null;
+}
+
+/** yyyy-MM-dd, both inclusive. */
+export interface PauseOffer {
+  from: string;
+  until: string;
 }
 
 /** Sessions read from what they told the coach, in the voice note's shape (the same save call takes them). */

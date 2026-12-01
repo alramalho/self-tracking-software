@@ -35,7 +35,17 @@ const gym: VoiceLogActivityContext = {
 };
 const reading: VoiceLogActivityContext = { ...chinese, activityId: "reading", title: "Reading", emoji: "📚", measure: "pages", plan: null };
 
-const cases: { id: string; source: "real" | "common"; said: string; catalog: VoiceLogActivityContext[]; expect: Session[]; allowed?: Session[] }[] = [
+const cases: { id: string; source: "real" | "common"; said: string; catalog: VoiceLogActivityContext[]; expect: Session[]; allowed?: Session[]; now?: Date }[] = [
+  {
+    id: "owner-gym-tattoo",
+    source: "real",
+    // Tuesday 1 Dec 2026. "So Thursday I was there" may mean the gym or the tattoo studio: only Monday is plain.
+    now: new Date("2026-12-01T12:55:00Z"),
+    said: "I went to gym on Monday and I did a tattoo basically on Thursday. So Thursday I was there, Friday and Saturday and Sunday I didn't do it because of risk of infection, didn't want to. Yeah, I wanted to do a little pause because of the freshness of the tattoo as it was very big.",
+    catalog: [gym],
+    expect: [{ activityId: "gym", date: "2026-11-30", quantity: 1 }],
+    allowed: [{ activityId: "gym", date: "2026-11-26", quantity: 1 }],
+  },
   {
     id: "owner-chinese-almost-daily",
     source: "real",
@@ -112,7 +122,7 @@ async function main() {
   let spend = 0;
   let extractorWrong = 0;
   for (const c of cases.filter((x) => !only || only.includes(x.id))) {
-    const result = await sureSessions(c.said, NOW, TZ, c.catalog);
+    const result = await sureSessions(c.said, c.now ?? NOW, TZ, c.catalog);
     spend += result.costUsd;
     const ok = new Set([...c.expect, ...(c.allowed ?? [])].map(key));
     const wrong = result.kept.filter((s) => !ok.has(key(s)));
@@ -123,8 +133,9 @@ async function main() {
     wanted += c.expect.length;
     if (wrong.length) failed++;
     const list = (xs: Session[]) => xs.map((s) => `${s.date.slice(5)}×${s.quantity}`).join(" ") || "nothing";
-    console.log(`${wrong.length ? "✗" : "✓"} ${c.id}: card ${list(result.kept)} | wanted ${list(c.expect)} | extractor alone ${list(alone)} | jev ${result.candidates.length ? result.jev.toFixed(2) : "-"}`);
+    console.log(`${wrong.length ? "✗" : "✓"} ${c.id}: card ${list(result.kept)} | wanted ${list(c.expect)} | extractor alone ${list(alone)} | jev ${result.candidates.length ? result.jev.toFixed(2) : "-"}${"subsetJev" in result ? ` (plain ones ${result.subsetJev.toFixed(2)})` : ""}`);
     for (const s of wrong) console.log(`    wrong: ${key(s)}`);
+    if (result.candidates.length) console.log(`    extracted: ${result.candidates.map((a) => `${a.date.slice(5)}×${a.quantity} @${a.confidence}`).join(" ")}`);
   }
   console.log(`precision: ${cases.length - failed}/${cases.length} cases with no wrong card; recall ${found}/${wanted}; extractor alone would be wrong in ${extractorWrong}; extraction $${spend.toFixed(4)}`);
   if (failed) process.exitCode = 1;

@@ -25,7 +25,12 @@ export interface TalkTurn {
    * as cards that "Log it" saves in one tap. Null when nothing was sure enough: "Log it" opens the voice note.
    */
   logDraft: LogDraft | null;
-  /** The coach offers to pause the plan through this day (inclusive). Nothing changes until they accept. */
+  /**
+   * The coach offers to pause the plan for these days (inclusive, both may be past: a stretch that is already
+   * over still shows on the plan). Nothing changes until they accept.
+   */
+  pause: { from: string; until: string } | null;
+  /** Builds before 1 Dec 2026 read only this: the pause's last day, when it is still ahead. */
   pauseUntil: string | null;
 }
 
