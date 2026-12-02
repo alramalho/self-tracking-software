@@ -1,0 +1,29 @@
+1. WHAT IT IS
+tracking.so turns a personal goal (run a 10k, read more, go to the gym) into a two-week plan, then helps people keep it: logging by tap, voice or Apple Health, friends who see progress, and an optional AI coach (subscription). For adults building habits; not a medical app.
+
+2. REVIEW ACCESS
+Sign in with the demo account: type the email, tap "Use password" under Continue, enter the password, Continue. The account is new, so the app opens its onboarding: describe a goal, allow AI processing (sheet explains what is sent and to whom), answer a few questions, review the plan. At "Do you want coaching?" pick "Yes, coach this plan" to see the subscription paywall, or "No, just track it" to continue free. An account is needed because plans, logs and friends sync across iPhone, Apple Watch and the web.
+
+3. IN-APP PURCHASES (3.1.1 / 3.1.2)
+Two auto-renewing subscriptions in one group, "tracking.so Coaching": weekly and quarterly, each with a 7-day free trial. Shown (a) at the end of onboarding after "Yes, coach this plan", and (b) any time from the Coach tab: Coaching row > "See plans". Each paywall shows price, period, trial and renewal terms, Terms (EULA) and Privacy links, and Restore. Purchases use StoreKit only; the iOS app never links to outside payment. Free: plans, logging, reminders, streaks, Apple Health, friends.
+
+4. SIGN IN WITH APPLE (4.8)
+Offered first on the sign-in screen, next to Google and email. It asks only for name and email; a hidden (relay) email works and creates a normal account.
+
+5. ACCOUNT DELETION (5.1.1(v))
+Profile tab > gear (top right) > your name at the top (Account) > Delete Account > confirm. The server deletes the account and its data and closes the sign-in account. Please test with a new account to keep the demo account.
+
+6. AI CONSENT (5.1.1(i) / 5.1.2(i))
+Before anything goes to an AI service the app asks to allow AI processing, listing what is sent and the providers (OpenAI, Anthropic, Google and others through Vercel AI Gateway; OpenAI/OpenRouter for speech to text; Perplexity for plan research; Supermemory for coach memory), with a Privacy Policy link. Nothing is sent before Allow and the server refuses AI requests otherwise. Settings > Privacy & safety turns it off. AI use has a fair-use monthly allowance (Terms).
+
+7. APPLE HEALTH (2.5.1) AND PERMISSIONS
+Optional and read-only: workouts (route, distance, heart rate, effort) and sleep, used to log sessions and show trends. Connected from Settings > Integrations > Apple Health or when a plan offers it; nothing is written to Health and Health data is never used for advertising. Location (when in use, approximate) only tags a log; microphone only while recording on screen; camera/photos only for log photos; calendar only when the person adds sessions to a calendar they pick. No background modes.
+
+8. USER CONTENT (1.2)
+Friends can see logs, photos and comments. Report and Block are on every profile, feed card, comment and chat (the "..." menu). The Terms forbid objectionable content; reports are reviewed within 24 hours by the developer (alex@tracking.so) and offending content and accounts are removed.
+
+9. APPLE WATCH
+The Watch app signs in through the paired iPhone (no separate login). Press the mic, say what you did, confirm to log it.
+
+10. SERVICES
+Clerk (sign-in), our own servers in the EU (data), AWS S3 (photos and voice notes), the AI providers above (after consent only), Apple Push Notification service (reminders the person turns on), Garmin Connect (optional, only if connected). Web subscriptions use Stripe on the website only.
