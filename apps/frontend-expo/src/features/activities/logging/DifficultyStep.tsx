@@ -13,6 +13,7 @@ import {
   FollowUpHeader,
 } from "@/components/follow-up/Presentation";
 import type { DifficultyStepProps } from "./types";
+import { useFieldColors } from "./fieldColors";
 
 const options = [
   ["very_easy", "😌", "Very Easy"],
@@ -29,6 +30,7 @@ export function DifficultyStep({
   onSave,
 }: DifficultyStepProps) {
   const c = useColors();
+  const f = useFieldColors();
   const [selected, setSelected] = useState<string>();
   const [reasons, setReasons] = useState<string[]>([]);
   const [detail, setDetail] = useState(!!initialNotes);
@@ -105,9 +107,9 @@ export function DifficultyStep({
                   minHeight: 56,
                   borderRadius: 12,
                   borderWidth: 2,
-                  borderColor: selected === value ? c.accent : c.border,
+                  borderColor: selected === value ? c.accent : f.fieldBorder,
                   backgroundColor:
-                    selected === value ? `${c.accent}1a` : c.card,
+                    selected === value ? `${c.accent}1a` : f.field,
                   opacity: pressed ? 0.7 : 1,
                 })}
               >
@@ -157,10 +159,10 @@ export function DifficultyStep({
                           borderWidth: 1,
                           borderColor: reasons.includes(reason)
                             ? c.accent
-                            : c.border,
+                            : f.fieldBorder,
                           backgroundColor: reasons.includes(reason)
                             ? `${c.accent}1a`
-                            : c.card,
+                            : f.field,
                           borderRadius: 24,
                           paddingHorizontal: 12,
                           paddingVertical: 10,

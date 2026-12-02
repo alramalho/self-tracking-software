@@ -16,6 +16,7 @@ import { ChevronLeft, ChevronRight } from "lucide-react-native";
 import { Text } from "@/components/typography/Text";
 import { IconButton, useColors } from "@/components/ui";
 import type { LoggingCalendarProps } from "./types";
+import { useFieldColors } from "./fieldColors";
 
 export function LoggingCalendar({
   value,
@@ -23,6 +24,7 @@ export function LoggingCalendar({
   variant = "compact",
 }: LoggingCalendarProps) {
   const c = useColors();
+  const f = useFieldColors();
   const large = variant === "large";
   const [month, setMonth] = useState(() => startOfMonth(value));
   const today = startOfDay(new Date());
@@ -46,8 +48,8 @@ export function LoggingCalendar({
         padding: large ? 12 : 8,
         borderRadius: large ? 10 : 12,
         borderWidth: 1,
-        borderColor: c.border,
-        backgroundColor: c.card,
+        borderColor: f.fieldBorder,
+        backgroundColor: f.field,
       }}
     >
       <View
@@ -62,9 +64,9 @@ export function LoggingCalendar({
             large
               ? {
                   borderWidth: 1,
-                  borderColor: c.inputBorder,
+                  borderColor: f.fieldBorder,
                   borderRadius: 10,
-                  backgroundColor: c.soft,
+                  backgroundColor: f.field,
                 }
               : undefined
           }
@@ -89,9 +91,9 @@ export function LoggingCalendar({
             large
               ? {
                   borderWidth: 1,
-                  borderColor: c.inputBorder,
+                  borderColor: f.fieldBorder,
                   borderRadius: 10,
-                  backgroundColor: c.soft,
+                  backgroundColor: f.field,
                 }
               : undefined
           }

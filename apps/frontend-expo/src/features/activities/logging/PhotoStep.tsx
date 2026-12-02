@@ -13,6 +13,7 @@ import { Text } from "@/components/typography/Text";
 import { useColors } from "@/components/theme";
 import { VoiceTextArea } from "@/features/dictation/VoiceTextArea";
 import type { PhotoStepProps } from "./types";
+import { useFieldColors } from "./fieldColors";
 
 export function PhotoStep({
   photos,
@@ -28,6 +29,7 @@ export function PhotoStep({
   children,
 }: PhotoStepProps) {
   const c = useColors();
+  const f = useFieldColors();
   const [options, setOptions] = useState(false);
   const disabled = busy || picking;
   function chooseSource() {
@@ -121,10 +123,10 @@ export function PhotoStep({
               padding: 16,
               minHeight: 104,
               borderRadius: 12,
-              borderWidth: 2,
+              borderWidth: 1.5,
               borderStyle: "dashed",
-              borderColor: c.border,
-              backgroundColor: c.soft,
+              borderColor: f.dashed,
+              backgroundColor: f.field,
               justifyContent: "center",
               alignItems: "center",
               gap: 8,
@@ -166,8 +168,8 @@ export function PhotoStep({
             paddingHorizontal: 12,
             paddingVertical: 10,
             borderWidth: 1,
-            borderColor: c.inputBorder,
-            backgroundColor: c.soft,
+            borderColor: f.fieldBorder,
+            backgroundColor: f.field,
             borderRadius: 12,
             fontSize: 16,
             fontFamily: "Inter-Regular",

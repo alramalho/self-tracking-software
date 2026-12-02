@@ -8,6 +8,7 @@ import { localDateTime, parseLocalDate } from "@/core/dates";
 import { LoggingCalendar } from "./LoggingCalendar";
 import { VoiceFillButton } from "./VoiceFillButton";
 import type { QuantityStepProps } from "./types";
+import { useFieldColors } from "./fieldColors";
 
 export function QuantityStep({
   activity,
@@ -19,6 +20,7 @@ export function QuantityStep({
   onVoiceFill,
 }: QuantityStepProps) {
   const c = useColors();
+  const f = useFieldColors();
   const [editTime, setEditTime] = useState(false);
   const parsed = parseLocalDate(date);
   const time = `${String(parsed.getHours()).padStart(2, "0")}:${String(parsed.getMinutes()).padStart(2, "0")}`;
@@ -75,7 +77,9 @@ export function QuantityStep({
                     }}
                     style={{
                       color: c.text,
-                      backgroundColor: c.card,
+                      backgroundColor: f.field,
+                      borderWidth: 1,
+                      borderColor: f.fieldBorder,
                       textAlign: "center",
                       width: 60,
                       height: 44,
@@ -122,8 +126,8 @@ export function QuantityStep({
         <View style={{ flexDirection: "row", alignItems: "center", gap: 16 }}>
           <View
             style={{
-              backgroundColor: c.card,
-              borderColor: c.inputBorder,
+              backgroundColor: f.field,
+              borderColor: f.fieldBorder,
               borderWidth: 1,
               borderRadius: 12,
             }}
@@ -158,8 +162,8 @@ export function QuantityStep({
           />
           <View
             style={{
-              backgroundColor: c.card,
-              borderColor: c.inputBorder,
+              backgroundColor: f.field,
+              borderColor: f.fieldBorder,
               borderWidth: 1,
               borderRadius: 12,
             }}
@@ -184,7 +188,9 @@ export function QuantityStep({
                 borderRadius: 12,
                 alignItems: "center",
                 justifyContent: "center",
-                backgroundColor: c.card,
+                backgroundColor: f.field,
+                borderWidth: 1,
+                borderColor: f.fieldBorder,
                 opacity: pressed ? 0.6 : 1,
               })}
             >
