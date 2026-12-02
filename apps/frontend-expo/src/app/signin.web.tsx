@@ -16,7 +16,17 @@ export default function SignInPage() {
     >
       <View style={{ width: "100%", maxWidth: 448, alignItems: "center" }}>
         <Welcome />
-        <SignIn routing="hash" forceRedirectUrl="/" />
+        {/* Apple sign-in is native-only (no web Services ID), so the web form hides it. */}
+        <SignIn
+          routing="hash"
+          forceRedirectUrl="/"
+          appearance={{
+            elements: {
+              socialButtonsIconButton__apple: { display: "none" },
+              socialButtonsBlockButton__apple: { display: "none" },
+            },
+          }}
+        />
       </View>
     </ScrollView>
   );

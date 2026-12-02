@@ -16,6 +16,7 @@ import { CoachSettings } from "./CoachSettings";
 import { CoachItemDrawer } from "./inbox/CoachItemDrawer";
 import { useCoachInbox } from "./inbox/useCoachInbox";
 import { useCoachingSwitches } from "./useCoaching";
+import { appleBilling } from "@/features/billing/apple";
 import type { CoachItem, CoachRowProps, SectionLabelProps, UpcomingRowProps } from "./types";
 
 function SectionLabel({ children }: SectionLabelProps) {
@@ -135,6 +136,17 @@ export default function CoachScreen() {
                 : "Coaching comes with Plus"}
             </Text>
           </View>
+          {/* Free accounts can start coaching here any time (iOS sells it through the App Store). */}
+          {coaching.ready && !coaching.canCoach && appleBilling ? (
+            <Pressable
+              testID="coach-get-plus"
+              accessibilityRole="button"
+              onPress={() => router.push("/coaching" as never)}
+              style={({ pressed }) => ({ backgroundColor: c.accent, borderRadius: 999, paddingHorizontal: 14, paddingVertical: 7, opacity: pressed ? 0.7 : 1 })}
+            >
+              <Text style={{ color: "white", fontSize: 14, fontWeight: "600" }}>See plans</Text>
+            </Pressable>
+          ) : (
           <Switch
             testID="coach-master-switch"
             accessibilityLabel="Coaching for all plans"
@@ -143,6 +155,7 @@ export default function CoachScreen() {
             onValueChange={coaching.setMaster}
             trackColor={{ true: c.accent }}
           />
+          )}
         </View>
       </Panel>
 

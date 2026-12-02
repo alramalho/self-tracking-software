@@ -1,4 +1,3 @@
-import { useAuthFlow } from "./flow";
 import { ClerkProvider, useAuth, useClerk, useUser } from "@clerk/expo";
 import { tokenCache } from "@clerk/expo/token-cache";
 import { resourceCache } from "@clerk/expo/resource-cache";
@@ -30,12 +29,11 @@ function ClerkSession({ children }: ChildrenProps) {
   const auth = useAuth({ treatPendingAsSignedOut: false });
   const clerk = useClerk();
   const { user } = useUser();
-  const flow = useAuthFlow();
   const [ready, setReady] = useState(false);
   const [remembered, setRemembered] = useState<RememberedAccount[] | null>(null);
   const [switchingTo, setSwitchingTo] = useState<string | null>(null);
   const active = user ? toAccount(user) : null;
-  const isSignedIn = !!auth.isSignedIn && flow.isAuthFlowComplete;
+  const isSignedIn = !!auth.isSignedIn;
   useEffect(() => {
     setTokenProvider(() => auth.getToken());
     setReady(auth.isLoaded);
@@ -116,7 +114,7 @@ function ClerkSession({ children }: ChildrenProps) {
       value={{
         userId: auth.userId ?? null,
         isLoaded:
-          ready && flow.isLoaded && remembered !== null && !switchingTo,
+          ready && remembered !== null && !switchingTo,
         isSignedIn,
         accounts: listAccounts(active, remembered ?? []),
         switchAccount: async (userId) => {

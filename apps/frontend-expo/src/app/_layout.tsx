@@ -37,6 +37,7 @@ function Routes() {
             <Stack.Screen name="plan/[id]" />
             <Stack.Screen name="create-plan" />
             <Stack.Screen name="onboarding" options={{ presentation: "fullScreenModal" }} />
+            <Stack.Screen name="coaching" options={{ presentation: "modal" }} />
             <Stack.Screen name="create-plan-advanced" />
             <Stack.Screen name="session/[id]" options={{ presentation: "transparentModal", animation: "none", contentStyle: { backgroundColor: "transparent" } }} />
             <Stack.Screen name="plan-support/[id]" />
@@ -91,6 +92,7 @@ function Routes() {
           </Stack.Protected>
           <Stack.Protected guard={!session.isSignedIn}>
             <Stack.Screen name="signin" />
+            <Stack.Screen name="sso-callback" options={{ animation: "none" }} />
           </Stack.Protected>
         </Stack>
         </HealthProvider>

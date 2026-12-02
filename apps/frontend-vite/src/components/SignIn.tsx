@@ -100,7 +100,13 @@ export const SignIn: React.FC<SignInProps> = ({
                       dividerRow: { display: "none" },
                     },
                   }
-                : undefined
+                : {
+                    // Apple sign-in is native-only (no web Services ID).
+                    elements: {
+                      socialButtonsIconButton__apple: { display: "none" },
+                      socialButtonsBlockButton__apple: { display: "none" },
+                    },
+                  }
             }
           />
         </>
