@@ -48,6 +48,7 @@ import {
   time,
 } from "../services/follow-through/schema";
 import { changeState } from "../services/follow-through/store";
+import { addDaysToDateKey, getPlanWeekStartKey } from "@tsw/prisma/plan-week";
 import { logger } from "../utils/logger";
 import { startPlanMonitoring } from "../services/coach/monitoring/service";
 import { monitoringState } from "../services/coach/monitoring/model";
@@ -178,6 +179,34 @@ router.post("/plans/:planId/pause", handle(async (req, res) => {
 // "Keep nudging me" after the coach went quiet on a plan.
 router.delete("/plans/:planId/quiet", handle(async (req, res) => {
   await endQuiet(req.user!.id, String(req.params.planId));
+  res.json({ ok: true });
+}));
+// "Keep going this week" on a week-1 zero-activity pause ask: quiets the ask until Saturday without excusing a second zero week.
+router.post("/plans/:planId/keep-going", handle(async (req, res) => {
+  const planId = String(req.params.planId);
+  const now = new Date();
+  await changeState(req.user!.id, async (state) => {
+    const timezone = req.user?.timezone || state.supports[planId]?.timezone || "UTC";
+    const weekEndKey = addDaysToDateKey(getPlanWeekStartKey(now, timezone), 6);
+    state.monitoring ??= monitoringState();
+    state.monitoring.quiet = {
+      ...(state.monitoring.quiet ?? {}),
+      [planId]: { until: weekEndKey, why: "answered", at: now.toISOString() },
+    };
+  });
+  res.json({ ok: true });
+}));
+// Dismiss a coach auto-pause or auto-archive notice after acknowledging or acting on it.
+router.post("/inactivity-notices/:noticeId/dismiss", handle(async (req, res) => {
+  const noticeId = String(req.params.noticeId);
+  const now = new Date().toISOString();
+  await changeState(req.user!.id, async (state) => {
+    const notices = state.monitoring?.inactivityNotices;
+    if (!notices) return;
+    for (const notice of notices) {
+      if (notice.id === noticeId) notice.dismissedAt = now;
+    }
+  });
   res.json({ ok: true });
 }));
 router.get(

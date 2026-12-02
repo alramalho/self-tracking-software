@@ -1,7 +1,8 @@
 // The homepage's top: this week and next across every plan, and the one coach note worth showing.
 // Shared by the iPhone app and the web app so both show the same days and the same note.
-import { addDaysToDateKey, getPlanWeekDateKey } from "../plan-week";
+import { addDaysToDateKey, dateKeyToUTCDate, getPlanWeekDateKey } from "../plan-week";
 import { HABIT_WEEKS, LIFESTYLE_WEEKS } from "../follow-through/streak";
+import { weekPlanStatus } from "../follow-through/pace";
 import type { HomeDay, HomeDayItem, HomeDaysInput, HomeProgressInput, HomeProgressRow, HomeProgressStreak, HomeTileRows } from "./types";
 
 export type * from "./types";
@@ -147,28 +148,48 @@ export function streakProgress(progress: HomeProgressStreak | null | undefined):
 /** Every plan with sessions this week, in plan order: the same counts the day tiles show, plus its streak. */
 export function homeProgress({ projection, plans, entries }: HomeProgressInput): HomeProgressRow[] {
   const weekEndKey = addDaysToDateKey(projection.weekStartKey, 7);
+  const weekLastKey = addDaysToDateKey(projection.weekStartKey, 6);
   const thisWeek = (key: string) => key >= projection.weekStartKey && key < weekEndKey;
+  const daysLeftFromToday = Math.max(
+    0,
+    Math.round(
+      (dateKeyToUTCDate(weekLastKey).getTime() - dateKeyToUTCDate(projection.todayKey).getTime()) / 86_400_000,
+    ) + 1,
+  );
   return plans.flatMap((plan) => {
     const summary = projection.summaries.find((s) => s.planId === plan.id && s.weekIndex === 0);
     // A weekly-count plan has its week summed up already; a dated plan counts this week's sessions and the days it was logged.
     const ids = new Set(plan.activities?.map((activity) => activity.id));
     const target =
       summary?.target ?? projection.scheduledSessions.filter((s) => s.planId === plan.id && thisWeek(s.dateKey)).length;
-    const done =
-      summary?.completedDays ??
-      new Set(
+    const loggedKeys = new Set(
+      summary?.completedDateKeys ??
         entries
           .filter((entry) => !entry.deletedAt && entry.activityId && ids.has(entry.activityId))
           .map((entry) => getPlanWeekDateKey(entry.datetime))
           .filter(thisWeek),
-      ).size;
+    );
+    const done = loggedKeys.size;
     if (!target) return [];
+    const loggedToday = loggedKeys.has(projection.todayKey);
+    const openDays = summary?.openDays ?? Math.max(0, daysLeftFromToday - (loggedToday ? 1 : 0));
+    const createdDateKey = plan.createdAt ? getPlanWeekDateKey(plan.createdAt) : null;
+    const status = weekPlanStatus({
+      target,
+      doneDays: done,
+      openDays,
+      todayKey: projection.todayKey,
+      weekStartKey: projection.weekStartKey,
+      createdDateKey,
+      loggedToday,
+      isPaused: plan.isPaused,
+    });
     return [
       {
         planId: plan.id,
         goal: plan.goal,
         emoji: plan.emoji || plan.activities?.[0]?.emoji || "•",
-        week: { done, target },
+        week: { done, target, status },
         streak: streakProgress(plan.progress),
       },
     ];

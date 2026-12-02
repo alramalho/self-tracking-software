@@ -2,6 +2,7 @@ import type {
   PlanWeekFlexibleCell,
   PlanWeekScheduledSession,
 } from "@tsw/prisma/plan-week";
+import type { WeekPlanStatus } from "@tsw/prisma/follow-through/pace";
 import type { ActivityEntry, Milestone, Plan } from "@/core/types";
 import type { LucideIcon } from "lucide-react-native";
 export interface PlanEditorProps {
@@ -53,6 +54,7 @@ export interface MilestoneFieldsProps {
 }
 export interface PlanTileProps {
   plan: Plan;
+  weekStatus?: WeekPlanStatus;
   index: number;
   count: number;
   columns: number;
@@ -90,12 +92,14 @@ export interface PlanBackgroundProps {
 
 export interface PlanProgressStripProps {
   plan: Plan;
+  entries?: ActivityEntry[];
 }
 export interface SteppedProgressProps {
   value: number;
   max: number;
   color: string;
   icon: import("lucide-react-native").LucideIcon;
+  iconColor?: string;
   label: string;
 }
 

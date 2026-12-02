@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { formatDistanceToNowStrict } from "date-fns";
-import { ChevronRight, Loader2 } from "lucide-react";
+import { ChevronRight, Loader2, TriangleAlert } from "lucide-react";
 import { CoachItemDrawer } from "@/components/coach/CoachItemDrawer";
 import { CoachSettings } from "@/components/coach/CoachSettings";
 import { useCoachInbox } from "@/components/coach/useCoachInbox";
@@ -30,12 +30,18 @@ function CoachRow({ item, onClick }: CoachRowProps) {
       onClick={onClick}
       className="flex min-h-16 w-full items-center gap-3 border-t border-border py-2.5 text-left transition-opacity hover:opacity-70"
     >
-      <span className="w-9 shrink-0 text-center text-[22px]">{item.emoji}</span>
+      {item.kind === "at_risk_batch" ? (
+        <span className="flex w-9 shrink-0 items-center justify-center">
+          <TriangleAlert className="h-[22px] w-[22px] text-amber-500" />
+        </span>
+      ) : (
+        <span className="w-9 shrink-0 text-center text-[22px]">{item.emoji}</span>
+      )}
       <span className="min-w-0 flex-1">
         <span className="block truncate text-[15px] font-semibold">{item.title}</span>
         <span className="block truncate text-[13px] text-muted-foreground">
           {/* Alerts and today's check-in are states, not messages: no time. */}
-          {item.kind === "alert" || item.kind === "checkin"
+          {item.kind === "alert" || item.kind === "at_risk_batch" || item.kind === "checkin"
             ? item.label
             : `${item.label} · ${formatDistanceToNowStrict(new Date(item.at), { addSuffix: true })}`}
         </span>

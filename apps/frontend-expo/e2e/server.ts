@@ -372,6 +372,102 @@ const server = http.createServer(async (req, res) => {
     send({ ok: true });
     return;
   }
+  // At-risk + off-track + newly-created + auto-paused fixture for visual & flow verification.
+  if (path === "/__at-risk-plans") {
+    followThroughFixture("/__coaching-monitoring", "POST", {}, state);
+    state.user.themeMode = body.theme ?? state.user.themeMode;
+    const today = new Date();
+    const day = 86400000;
+    const daysLeft = 7 - today.getDay();
+    const weekStart = new Date(today);
+    weekStart.setDate(today.getDate() - today.getDay());
+    weekStart.setHours(0, 0, 0, 0);
+    const oldCreated = new Date(today.getTime() - 45 * day).toISOString();
+    const lastWeekLog = new Date(weekStart.getTime() - 2 * day).toISOString();
+    const atRiskTarget = Math.min(5, Math.max(1, daysLeft));
+    const offTrackTarget = Math.min(7, daysLeft + 1);
+
+    const runAct = state.activities.find((a: any) => a.id === "run") ?? state.activities[0];
+    const meditate = { id: "meditate", title: "Meditate", emoji: "🧘", measure: "minutes", colorHex: "#14b8a6", userId: "test-user" };
+    const gym = { id: "gym", title: "Gym", emoji: "🏋️", measure: "sessions", colorHex: "#6366f1", userId: "test-user" };
+    const chinese = { id: "chinese", title: "Chinese", emoji: "🇨🇳", measure: "minutes", colorHex: "#ef4444", userId: "test-user" };
+    const guitar = { id: "guitar", title: "Guitar", emoji: "🎸", measure: "minutes", colorHex: "#f59e0b", userId: "test-user" };
+    state.activities = [runAct, meditate, gym, chinese, guitar] as any;
+
+    const makeProgress = (target: number, streak: number) => ({
+      weeks: [{ startDate: weekStart.toISOString(), plannedActivities: target, completedActivities: [], isCompleted: false }],
+      achievement: { streak, completedWeeks: streak, incompleteWeeks: 0, totalWeeks: streak + 1, missedLastWeek: null },
+    });
+
+    state.plans = [
+      { ...state.plans[0], id: "p-run", goal: "Run", emoji: "🏃", outlineType: "TIMES_PER_WEEK", timesPerWeek: atRiskTarget, createdAt: oldCreated, isPaused: false, pauseHistory: [], sortOrder: 0, activities: [runAct], sessions: [], progress: makeProgress(atRiskTarget, 3) },
+      { ...state.plans[0], id: "p-calm", goal: "Meditate", emoji: "🧘", outlineType: "TIMES_PER_WEEK", timesPerWeek: atRiskTarget, createdAt: oldCreated, isPaused: false, pauseHistory: [], sortOrder: 1, activities: [meditate], sessions: [], progress: makeProgress(atRiskTarget, 5) },
+      { ...state.plans[0], id: "p-gym", goal: "Gym", emoji: "🏋️", outlineType: "TIMES_PER_WEEK", timesPerWeek: offTrackTarget, createdAt: oldCreated, isPaused: false, pauseHistory: [], sortOrder: 2, activities: [gym], sessions: [], progress: makeProgress(offTrackTarget, 2) },
+      { ...state.plans[0], id: "p-zh", goal: "Chinese", emoji: "🇨🇳", outlineType: "TIMES_PER_WEEK", timesPerWeek: offTrackTarget, createdAt: today.toISOString(), isPaused: false, pauseHistory: [], sortOrder: 3, activities: [chinese], sessions: [], progress: makeProgress(offTrackTarget, 0) },
+      { ...state.plans[0], id: "p-guitar", goal: "Guitar", emoji: "🎸", outlineType: "TIMES_PER_WEEK", timesPerWeek: 3, createdAt: oldCreated, isPaused: true, pauseReason: "coach_inactivity", pauseHistory: [{ pausedAt: new Date(today.getTime() - 2 * day).toISOString(), resumedAt: null, reason: "No activity for 2 weeks in a row" }], sortOrder: 4, activities: [guitar], sessions: [], progress: makeProgress(3, 0) },
+    ] as any;
+
+    // Logged last week on run & meditate so they are strictly "at_risk" (not "quiet"), and trigger batching in Coach tab.
+    state.entries = [
+      { ...state.entries[0], id: "e-run-last", activityId: "run", datetime: lastWeekLog, createdAt: lastWeekLog, quantity: 5, description: "Easy 5k", reactions: [] },
+      { ...state.entries[0], id: "e-med-last", activityId: "meditate", datetime: lastWeekLog, createdAt: lastWeekLog, quantity: 15, description: "Morning sit", reactions: [] },
+    ] as any;
+
+    const supportForPlan = (planId: string) => ({
+      planId,
+      mode: "WEEKLY",
+      weekdays: [],
+      time: null,
+      timezone: "UTC",
+      durationMinutes: 20,
+      format: "LOG",
+      resourceUrl: null,
+      resourceName: null,
+      nextStep: "",
+      effectiveDate: weekStart.toISOString().slice(0, 10),
+      coaching: { role: "consistency", followUps: true, dataAccess: { workouts: false, sleep: false } },
+      preferences: { coaching: true, reminder: false, reminderMinutes: 30, dayReminderTime: "09:00", checkIn: false, checkInTime: "10:00", weeklyReview: false, reviewDay: 0, reviewTime: "18:00" },
+    });
+
+    followThroughFixture(
+      "/__coaching-monitoring",
+      "POST",
+      {
+        clearChecks: true,
+        supports: {
+          "p-run": supportForPlan("p-run"),
+          "p-calm": supportForPlan("p-calm"),
+          "p-gym": supportForPlan("p-gym"),
+          "p-zh": supportForPlan("p-zh"),
+          "p-guitar": supportForPlan("p-guitar"),
+        },
+        monitoring: {
+          requests: [],
+          reviewed: {},
+          pausedPlanIds: [],
+          inactivityNotices: [
+            {
+              id: "paused:p-guitar:2026-11-29",
+              planId: "p-guitar",
+              planGoal: "Guitar",
+              planEmoji: "🎸",
+              action: "paused",
+              reason: "No activity for 2 weeks in a row",
+              createdAt: new Date(today.getTime() - 2 * day).toISOString(),
+            },
+          ],
+        },
+      },
+      state,
+    );
+    // Keep clean plan titles after followThroughFixture initializes monitoring.
+    state.plans[0].goal = "Run";
+    state.plans[0].timesPerWeek = atRiskTarget;
+    state.plans[0].progress = makeProgress(atRiskTarget, 3) as any;
+    state.plans[1].goal = "Meditate";
+    send({ ok: true });
+    return;
+  }
   if (path === "/__background.png") {
     res.writeHead(200, { "Content-Type": "image/png" });
     res.end(readFileSync(new URL("../assets/icon.png", import.meta.url)));

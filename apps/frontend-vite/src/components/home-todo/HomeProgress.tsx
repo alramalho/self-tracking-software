@@ -1,5 +1,5 @@
 import { useNavigate } from "@tanstack/react-router";
-import { Flame, Rocket, Sprout } from "lucide-react";
+import { CircleX, Flame, Rocket, Sprout, TriangleAlert } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { HomeProgressProps, HomeStepsProps } from "./types";
 
@@ -36,18 +36,30 @@ export function HomeProgress({ rows }: HomeProgressProps) {
       {rows.map((row) => {
         const lifestyle = row.streak.stage === "Lifestyle";
         const StreakIcon = lifestyle ? Rocket : Sprout;
+        const weekStatus = row.week.status;
+        const WeekIcon = weekStatus === "off_track" ? CircleX : weekStatus === "at_risk" ? TriangleAlert : Flame;
+        const weekIconClass =
+          weekStatus === "off_track"
+            ? "text-red-500"
+            : weekStatus === "at_risk"
+              ? "text-amber-500"
+              : "text-orange-400";
+        const statusNote =
+          weekStatus === "off_track" ? ", off track this week" : weekStatus === "at_risk" ? ", at risk this week" : "";
         return (
           <button
             key={row.planId}
             type="button"
             data-testid={`home-progress-${row.planId}`}
-            aria-label={`${row.goal}: ${row.week.done} of ${row.week.target} this week, ${row.streak.value} of ${row.streak.target} weeks towards ${row.streak.stage}`}
+            aria-label={`${row.goal}: ${row.week.done} of ${row.week.target} this week${statusNote}, ${row.streak.value} of ${row.streak.target} weeks towards ${row.streak.stage}`}
             onClick={() => navigate({ to: "/plans", search: { selectedPlan: row.planId } })}
             className="flex w-full items-center gap-2 py-[3px] transition-opacity active:opacity-60"
           >
             <span className="w-[22px] shrink-0 text-center text-[15px] leading-none">{row.emoji}</span>
             <Steps value={row.week.done} target={row.week.target} color="bg-green-500" label="This week" />
-            <Flame size={14} className="shrink-0 text-orange-400" />
+            <span data-testid={`home-progress-status-${row.planId}-${weekStatus}`} className="shrink-0 flex items-center">
+              <WeekIcon size={14} className={weekIconClass} />
+            </span>
             <span className="w-1 shrink-0" />
             <Steps
               value={row.streak.value}

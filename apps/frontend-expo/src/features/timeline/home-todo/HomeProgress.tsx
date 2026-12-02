@@ -1,6 +1,6 @@
 import { Pressable, View } from "react-native";
 import { router } from "expo-router";
-import { Flame, Rocket, Sprout } from "lucide-react-native";
+import { CircleX, Flame, Rocket, Sprout, TriangleAlert } from "lucide-react-native";
 import { Text } from "@/components/typography/Text";
 import { useColors } from "@/components/ui";
 import { progressCircles } from "@/features/plans/streak-progress";
@@ -10,6 +10,8 @@ import type { HomeProgressProps, HomeStepsProps } from "./types";
 const WEEK = "#22c55e";
 const HABIT = "#a3e635";
 const LIFESTYLE = "#fbbf24";
+const AT_RISK = "#f59e0b";
+const OFF_TRACK = "#ef4444";
 
 function Steps({ value, target, color, label }: HomeStepsProps) {
   const c = useColors();
@@ -36,12 +38,17 @@ export function HomeProgress({ rows }: HomeProgressProps) {
       {rows.map((row) => {
         const lifestyle = row.streak.stage === "Lifestyle";
         const StreakIcon = lifestyle ? Rocket : Sprout;
+        const weekStatus = row.week.status;
+        const WeekIcon = weekStatus === "off_track" ? CircleX : weekStatus === "at_risk" ? TriangleAlert : Flame;
+        const weekIconColor = weekStatus === "off_track" ? OFF_TRACK : weekStatus === "at_risk" ? AT_RISK : "#fb923c";
+        const statusNote =
+          weekStatus === "off_track" ? ", off track this week" : weekStatus === "at_risk" ? ", at risk this week" : "";
         return (
           <Pressable
             key={row.planId}
             testID={`home-progress-${row.planId}`}
             accessibilityRole="button"
-            accessibilityLabel={`${row.goal}: ${row.week.done} of ${row.week.target} this week, ${row.streak.value} of ${row.streak.target} weeks towards ${row.streak.stage}`}
+            accessibilityLabel={`${row.goal}: ${row.week.done} of ${row.week.target} this week${statusNote}, ${row.streak.value} of ${row.streak.target} weeks towards ${row.streak.stage}`}
             onPress={() => router.push({ pathname: "/(tabs)/plans", params: { selectedPlan: row.planId } })}
             style={({ pressed }) => ({
               flexDirection: "row",
@@ -53,7 +60,9 @@ export function HomeProgress({ rows }: HomeProgressProps) {
           >
             <Text style={{ width: 22, textAlign: "center", fontSize: 15, lineHeight: 20 }}>{row.emoji}</Text>
             <Steps value={row.week.done} target={row.week.target} color={WEEK} label="This week" />
-            <Flame size={14} color="#fb923c" />
+            <View testID={`home-progress-status-${row.planId}-${weekStatus}`}>
+              <WeekIcon size={14} color={weekIconColor} />
+            </View>
             <View style={{ width: 4 }} />
             <Steps
               value={row.streak.value}

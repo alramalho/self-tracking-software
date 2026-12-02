@@ -1,6 +1,190 @@
+import { addDaysToDateKey, dateKeyToUTCDate, getPlanWeekDateKey, getPlanWeekStartKey } from "../plan-week";
+
 const DAY = 86_400_000;
 
 export type PlanPace = "on_track" | "normal" | "slipping";
+
+export type WeekPlanStatus = "on_track" | "at_risk" | "off_track" | "completed";
+
+export interface WeekPlanStatusInput {
+  target: number;
+  doneDays: number;
+  /** Remaining unlogged, non-paused days in this week (from today through Saturday). */
+  openDays: number;
+  todayKey: string;
+  weekStartKey: string;
+  createdDateKey?: string | null;
+  loggedToday?: boolean;
+  isPaused?: boolean | null;
+}
+
+export interface PlanWeekStatusPlan {
+  outlineType?: string | null;
+  timesPerWeek?: number | null;
+  createdAt?: Date | string | null;
+  finishingDate?: Date | string | null;
+  isPaused?: boolean | null;
+  pauseHistory?: unknown;
+  activities?: { id: string }[];
+  sessions?: { date: Date | string }[];
+}
+
+export interface PlanWeekStatusEntry {
+  activityId?: string | null;
+  datetime: Date | string;
+  deletedAt?: Date | string | null;
+}
+
+export interface PlanWeekStatusResult {
+  status: WeekPlanStatus;
+  target: number;
+  doneDays: number;
+  needed: number;
+  openDays: number;
+  daysLeft: number;
+  loggedToday: boolean;
+  weekStartKey: string;
+  todayKey: string;
+}
+
+function daysBetweenKeys(fromKey: string, toKey: string): number {
+  return Math.round(
+    (dateKeyToUTCDate(toKey).getTime() - dateKeyToUTCDate(fromKey).getTime()) / DAY,
+  );
+}
+
+/**
+ * Accountability state for a plan's current week, shared by Home, Plans, the Coach tab, and push
+ * notifications so every surface always agrees:
+ * - completed: weekly target hit
+ * - off_track: mathematically impossible to hit target in the remaining days (red cross)
+ * - at_risk: cutting it close (<= 1 spare day, less than the plan's natural weekly slack) and not
+ *   already logged today (orange warning — logging today clears the warning for the day)
+ * - on_track: comfortable pace, paused, or still inside creation-week protection
+ *
+ * Creation-week protection prevents false alarms right after creating a plan:
+ * 1. Never warns on creation day itself.
+ * 2. Never warns on a partial creation week where the full target couldn't even fit from creation
+ *    (e.g. a 4x/week plan created on Friday).
+ * 3. Only enters at_risk once spare days have actually dropped below what you started with.
+ */
+export function weekPlanStatus(input: WeekPlanStatusInput): WeekPlanStatus {
+  const { target, doneDays, openDays, todayKey, weekStartKey, createdDateKey, loggedToday, isPaused } = input;
+  if (isPaused || target <= 0) return "on_track";
+  if (doneDays >= target) return "completed";
+
+  const needed = target - doneDays;
+  const spareDays = openDays - needed;
+  const createdInCurrentWeek = !!createdDateKey && createdDateKey >= weekStartKey;
+
+  if (createdInCurrentWeek && createdDateKey) {
+    if (todayKey <= createdDateKey) return "on_track";
+    const weekEndKey = addDaysToDateKey(weekStartKey, 6);
+    const daysAtCreation = Math.max(1, daysBetweenKeys(createdDateKey, weekEndKey) + 1);
+    // Partial creation week where the target couldn't fit from day 1: wait for the first full week.
+    if (target > daysAtCreation) return "on_track";
+    if (needed > openDays) return "off_track";
+    if (loggedToday) return "on_track";
+    const initialSpare = daysAtCreation - target;
+    if (spareDays <= 1 && spareDays < 7 - target && spareDays < initialSpare) return "at_risk";
+    return "on_track";
+  }
+
+  if (needed > openDays) return "off_track";
+  if (loggedToday) return "on_track";
+  if (spareDays <= 1 && spareDays < 7 - target) return "at_risk";
+  return "on_track";
+}
+
+/**
+ * Computes a plan's current-week accountability status straight from plan + entries.
+ * Works for both TIMES_PER_WEEK and SPECIFIC plans.
+ */
+export function planWeekStatus(input: {
+  plan: PlanWeekStatusPlan;
+  entries: PlanWeekStatusEntry[];
+  now?: Date;
+  timezone?: string | null;
+}): PlanWeekStatusResult {
+  const { plan, entries, now = new Date(), timezone } = input;
+  const todayKey = getPlanWeekDateKey(now, timezone);
+  const weekStartKey = getPlanWeekStartKey(now, timezone);
+  const weekEndKey = addDaysToDateKey(weekStartKey, 6);
+  const weekEndExclusive = addDaysToDateKey(weekStartKey, 7);
+
+  let target = 0;
+  if (plan.outlineType === "SPECIFIC") {
+    const sessionDays = new Set<string>();
+    for (const session of plan.sessions ?? []) {
+      const key = getPlanWeekDateKey(session.date, "UTC");
+      if (key >= weekStartKey && key < weekEndExclusive) sessionDays.add(key);
+    }
+    target = sessionDays.size;
+  } else if (plan.timesPerWeek && plan.timesPerWeek > 0) {
+    target = plan.timesPerWeek;
+    if (plan.finishingDate) {
+      const finishingKey = getPlanWeekDateKey(plan.finishingDate, "UTC");
+      if (finishingKey < weekStartKey) {
+        target = 0;
+      } else if (finishingKey < weekEndKey) {
+        const activeDays = Math.max(0, daysBetweenKeys(weekStartKey, finishingKey) + 1);
+        target = Math.min(target, activeDays);
+      }
+    }
+  }
+
+  const activityIds = new Set((plan.activities ?? []).map((a) => a.id));
+  const doneKeys = new Set<string>();
+  for (const entry of entries) {
+    if (entry.deletedAt || !entry.activityId || !activityIds.has(entry.activityId)) continue;
+    const key = getPlanWeekDateKey(entry.datetime, timezone);
+    if (key >= weekStartKey && key < weekEndExclusive) doneKeys.add(key);
+  }
+
+  const doneDays = doneKeys.size;
+  const loggedToday = doneKeys.has(todayKey);
+  const daysLeft = Math.max(0, daysBetweenKeys(todayKey, weekEndKey) + 1);
+  const lastPause = Array.isArray(plan.pauseHistory)
+    ? (plan.pauseHistory.at(-1) as { until?: unknown } | undefined)
+    : undefined;
+  const pausedThrough = plan.isPaused
+    ? typeof lastPause?.until === "string"
+      ? lastPause.until
+      : weekEndKey
+    : null;
+
+  let openDays = 0;
+  for (let i = 0; i < daysLeft; i += 1) {
+    const key = addDaysToDateKey(todayKey, i);
+    if (doneKeys.has(key)) continue;
+    if (pausedThrough && key <= pausedThrough) continue;
+    openDays += 1;
+  }
+
+  const createdDateKey = plan.createdAt ? getPlanWeekDateKey(plan.createdAt, timezone) : null;
+  const status = weekPlanStatus({
+    target,
+    doneDays,
+    openDays,
+    todayKey,
+    weekStartKey,
+    createdDateKey,
+    loggedToday,
+    isPaused: plan.isPaused,
+  });
+
+  return {
+    status,
+    target,
+    doneDays,
+    needed: Math.max(0, target - doneDays),
+    openDays,
+    daysLeft,
+    loggedToday,
+    weekStartKey,
+    todayKey,
+  };
+}
 
 /**
  * How a plan is going, from its logs alone. Shared by the homepage card (ring colour)

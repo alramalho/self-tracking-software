@@ -1,8 +1,10 @@
 // The Coach tab's rules, shared by the iPhone app and the web app so both always agree:
 // the coaching switches, when a plan needs you, and what the coach is waiting on you for.
-import { planPace, weekOnTheLine } from "./pace";
+import { planPace, planWeekStatus } from "./pace";
+import { atRiskMotivationLine } from "./motivation";
+export { atRiskMotivationLine };
 import type { MissedWeek } from "./streak";
-import type { CoachReminder, CoachRequest } from "./coaching";
+import type { CoachInactivityNotice, CoachReminder, CoachRequest } from "./coaching";
 import type { CoachCheck, FollowThroughState, PlanSupport } from "./types";
 import { coverageAsk } from "./coverage";
 import { addDaysToDateKey, dateKeyToUTCDate, getPlanWeekDateKey, getPlanWeekStartKey } from "../plan-week";
@@ -23,7 +25,9 @@ export interface CoachPlan {
   archivedAt?: DateValue | null;
   deletedAt?: DateValue | null;
   isPaused?: boolean | null;
+  pauseHistory?: unknown;
   activities: { id: string }[];
+  sessions?: { date: DateValue }[];
   progress?: {
     weeks?: { startDate: DateValue; plannedActivities?: unknown }[];
     achievement?: { missedLastWeek?: MissedWeek | null } | null;
@@ -59,9 +63,21 @@ export interface PlanAlert<P extends CoachPlan = CoachPlan> {
   /** Sessions still needed this week, and days left to fit them. */
   needed: number;
   daysLeft: number;
+  doneDays?: number;
+  target?: number;
+  /** Human coach motivation line when at risk this week. */
+  motivation?: string;
   missed: MissedWeek | null;
   /** The coach's silent "gone quiet" message, when it sent one. */
   nudge?: CoachRequest;
+}
+
+export interface AtRiskPlanEntry<P extends CoachPlan = CoachPlan> {
+  plan: P;
+  needed: number;
+  daysLeft: number;
+  doneDays: number;
+  target: number;
 }
 
 interface ItemBase {
@@ -76,6 +92,8 @@ interface ItemBase {
 /** Everything the coach is waiting on you for, as one list. */
 export type CoachItem<P extends CoachPlan = CoachPlan, A extends CoachAttention = CoachAttention, M extends CoachMetric = CoachMetric> =
   | (ItemBase & { kind: "alert"; alert: PlanAlert<P> })
+  | (ItemBase & { kind: "at_risk_batch"; plans: AtRiskPlanEntry<P>[]; motivation: string; weekStartKey: string })
+  | (ItemBase & { kind: "inactivity"; notice: CoachInactivityNotice; plan?: P })
   | (ItemBase & { kind: "request"; request: CoachRequest; plan?: P })
   | (ItemBase & { kind: "check"; check: CoachCheck; plan?: P })
   | (ItemBase & { kind: "attention"; attention: A })
@@ -204,10 +222,22 @@ export function planAlert<P extends CoachPlan>(input: {
       })
     : null;
   const week = plan.progress?.weeks?.find((w) => sameWeek(w.startDate, now));
-  const target = typeof week?.plannedActivities === "number" ? week.plannedActivities : (plan.timesPerWeek ?? 0);
-  const doneDays = new Set(logs.filter((e) => sameWeek(e.datetime, now)).map((e) => dayKey(e.datetime))).size;
-  const daysLeft = 7 - now.getDay();
-  const atRisk = plan.outlineType === "TIMES_PER_WEEK" && weekOnTheLine({ target, doneDays, daysLeft });
+  const weekTarget = typeof week?.plannedActivities === "number" ? week.plannedActivities : plan.timesPerWeek;
+  const weekStatus = planWeekStatus({
+    plan: {
+      outlineType: plan.outlineType,
+      timesPerWeek: weekTarget,
+      createdAt: plan.createdAt,
+      finishingDate: plan.finishingDate,
+      isPaused: plan.isPaused,
+      pauseHistory: plan.pauseHistory,
+      activities: plan.activities,
+      sessions: plan.sessions,
+    },
+    entries: logs,
+    now,
+  });
+  const atRisk = weekStatus.status === "at_risk";
   // A missed week they already talked through during that week isn't asked about again.
   const talkedAt = state?.monitoring?.quiet?.[plan.id]?.at;
   const talkedLastWeek = !!talkedAt && sameWeek(talkedAt, new Date(now.getTime() - 7 * 86_400_000));
@@ -226,19 +256,29 @@ export function planAlert<P extends CoachPlan>(input: {
     (latest, e) => (new Date(e.datetime) > new Date(latest) ? e.datetime : latest),
     plan.createdAt,
   );
+  const status = nudge ? "quiet" : atRisk ? "at_risk" : slipping ? "quiet" : "missed";
   return {
     plan,
-    status: slipping ? "quiet" : atRisk ? "at_risk" : "missed",
+    status,
     quietDays: daysBetween(last, now),
-    needed: Math.max(0, target - doneDays),
-    daysLeft,
+    needed: weekStatus.needed,
+    daysLeft: weekStatus.daysLeft,
+    doneDays: weekStatus.doneDays,
+    target: weekStatus.target,
+    ...(status === "at_risk"
+      ? { motivation: atRiskMotivationLine({ planIds: [plan.id], weekStartKey: weekStatus.weekStartKey }) }
+      : {}),
     missed,
     nudge,
   };
 }
 
-export const alertTitle = (alert: PlanAlert) =>
-  `${alert.plan.goal} ${alert.status === "quiet" ? "has gone quiet" : alert.status === "at_risk" ? "is at risk this week" : "missed last week"}`;
+export const alertTitle = (alert: PlanAlert) => {
+  if (alert.status === "quiet") return `${alert.plan.goal} has gone quiet`;
+  if (alert.status === "at_risk") return `${alert.plan.goal} is at risk this week`;
+  if (alert.missed?.done === 0) return `${alert.plan.goal} had no logs last week`;
+  return `${alert.plan.goal} missed last week`;
+};
 
 /** One short fact: the Recent row's second line and the drawer's subtitle. */
 export function alertFact(alert: PlanAlert) {
@@ -246,6 +286,7 @@ export function alertFact(alert: PlanAlert) {
   if (alert.status === "at_risk")
     return `${alert.needed} ${alert.needed === 1 ? "session" : "sessions"} left · ${alert.daysLeft} ${alert.daysLeft === 1 ? "day" : "days"} to go`;
   const m = alert.missed;
+  if (m && m.done === 0) return m.inARow > 1 ? `0 sessions · ${m.inARow} weeks in a row` : "0 sessions · Pause or keep going?";
   if (m && m.streakBefore > m.streakAfter) return `Streak ${m.streakBefore} → ${m.streakAfter}`;
   return m && m.inARow > 1 ? `${m.inARow} weeks in a row` : "Last week slipped by";
 }
@@ -292,11 +333,59 @@ export function coachItems<P extends CoachPlan, A extends CoachAttention, M exte
   );
   const planOf = (id?: string) => plans.find((p) => p.id === id);
   const items: CoachItem<P, A, M>[] = [];
+  const atRiskAlerts: PlanAlert<P>[] = [];
   for (const plan of active.filter((p) => planCoachingOn(state, p.id))) {
     const alert = planAlert({ plan, entries: input.entries, state, now });
     if (!alert) continue;
     if (alert.status === "missed" && input.answeredMisses.includes(plan.id)) continue;
+    if (alert.status === "at_risk") {
+      atRiskAlerts.push(alert);
+      continue;
+    }
     items.push(alertItem<P, A, M>(alert, now));
+  }
+  if (atRiskAlerts.length === 1) {
+    items.push(alertItem<P, A, M>(atRiskAlerts[0], now));
+  } else if (atRiskAlerts.length > 1) {
+    const weekStartKey = getPlanWeekStartKey(now);
+    const batchPlans: AtRiskPlanEntry<P>[] = atRiskAlerts.map((a) => ({
+      plan: a.plan,
+      needed: a.needed,
+      daysLeft: a.daysLeft,
+      doneDays: a.doneDays ?? 0,
+      target: a.target ?? (a.plan.timesPerWeek ?? 0),
+    }));
+    items.push({
+      kind: "at_risk_batch",
+      id: `at-risk-batch:${weekStartKey}`,
+      title: `${batchPlans.length} plans are at risk this week`,
+      label: batchPlans.map((p) => `${p.plan.emoji ?? ""} ${p.plan.goal}`.trim()).join(" · "),
+      emoji: "⚠️",
+      at: now.toISOString(),
+      plans: batchPlans,
+      motivation: atRiskMotivationLine({
+        planIds: batchPlans.map((p) => p.plan.id),
+        weekStartKey,
+      }),
+      weekStartKey,
+    });
+  }
+  for (const notice of state?.monitoring?.inactivityNotices ?? []) {
+    if (notice.dismissedAt) continue;
+    const plan = planOf(notice.planId);
+    // If they already resumed a paused plan or restored an archived one, the notice is settled.
+    if (notice.action === "paused" && plan && !plan.isPaused) continue;
+    if (notice.action === "archived" && plan && !plan.archivedAt) continue;
+    items.push({
+      kind: "inactivity",
+      id: `inactivity:${notice.id}`,
+      title: notice.action === "paused" ? `Paused ${notice.planGoal}` : `Archived ${notice.planGoal}`,
+      label: notice.action === "paused" ? "No logs for 2 weeks in a row" : "Paused and untouched for 2 weeks",
+      emoji: notice.planEmoji ?? (notice.action === "paused" ? "⏸️" : "📦"),
+      at: notice.createdAt,
+      notice,
+      plan,
+    });
   }
   for (const request of state?.monitoring?.requests ?? []) {
     if (!request.requiresReply || request.resolvedAt || request.closedAt || request.kind === "nudge") continue;

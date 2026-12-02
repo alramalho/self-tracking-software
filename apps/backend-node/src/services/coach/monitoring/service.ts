@@ -18,6 +18,7 @@ import { planProposalBasis } from "./proposal-basis";
 import { fingerprintValue } from "./fingerprint";
 import { unansweredOutreaches } from "./silence";
 import { resumeDuePauses } from "../talk/pause";
+import { deliverPlanAccountability } from "./accountability";
 
 async function readInput(
   tx: Prisma.TransactionClient,
@@ -457,7 +458,8 @@ export async function deliverPlanMonitoring() {
     if (!Object.values(state.supports).some((s) => s.coaching)) continue;
     try {
       await sendDueReminders(account.user);
-      // AI consent: reminders are plain pushes, coach check-ins use AI.
+      await deliverPlanAccountability(account.user);
+      // AI consent: reminders and accountability notices are plain pushes, coach check-ins use AI.
       if (hasAiConsent(account.user)) await monitorUser(account.user);
     } catch (error) {
       logger.error("Plan monitoring failed", { userId: account.userId, error });

@@ -1,9 +1,10 @@
 import { progressCircles, streakProgress } from "./streak-progress";
 import { useEffect, useRef, useState } from "react";
 import { Animated, Platform, View, useWindowDimensions } from "react-native";
-import { Flame, Rocket, Sprout } from "lucide-react-native";
+import { CircleX, Flame, Rocket, Sprout, TriangleAlert } from "lucide-react-native";
 import { isSameWeek } from "date-fns";
 import { useIsFocused } from "expo-router";
+import { planWeekStatus } from "@tsw/prisma/follow-through/pace";
 import { Reveal, RevealContext } from "@/components/reveal/Reveal";
 import { useContext } from "react";
 import { useColors } from "@/components/ui";
@@ -15,6 +16,7 @@ function SteppedProgress({
   max,
   color,
   icon: Icon,
+  iconColor,
   label,
 }: SteppedProgressProps) {
   const c = useColors();
@@ -133,13 +135,13 @@ function SteppedProgress({
         </Animated.View>
         <Icon
           size={19}
-          color={label === "Weekly progress" ? "#fb923c" : color}
+          color={iconColor ?? (label === "Weekly progress" ? "#fb923c" : color)}
         />
       </View>
     </Reveal>
   );
 }
-export function PlanProgressStrip({ plan }: PlanProgressStripProps) {
+export function PlanProgressStrip({ plan, entries }: PlanProgressStripProps) {
   const week = plan.progress?.weeks?.find((w) =>
     isSameWeek(new Date(w.startDate), new Date()),
   );
@@ -153,6 +155,29 @@ export function PlanProgressStrip({ plan }: PlanProgressStripProps) {
   const completed = new Set(
     (week.completedActivities ?? []).map((e) => dayKey(e.datetime)),
   ).size;
+  const weekEntries =
+    entries ??
+    (week.completedActivities ?? []).map((e) => ({
+      activityId: e.activityId,
+      datetime: e.datetime,
+      deletedAt: e.deletedAt,
+    }));
+  const weekStatus = planWeekStatus({
+    plan: {
+      outlineType: plan.outlineType,
+      timesPerWeek: max || plan.timesPerWeek,
+      createdAt: plan.createdAt,
+      finishingDate: plan.finishingDate,
+      isPaused: plan.isPaused,
+      pauseHistory: plan.pauseHistory,
+      activities: plan.activities,
+      sessions: plan.sessions,
+    },
+    entries: weekEntries,
+  }).status;
+  const weekIcon = weekStatus === "off_track" ? CircleX : weekStatus === "at_risk" ? TriangleAlert : Flame;
+  const weekIconColor =
+    weekStatus === "off_track" ? "#ef4444" : weekStatus === "at_risk" ? "#f59e0b" : "#fb923c";
   return (
     <View
       testID="plan-progress-strip"
@@ -163,7 +188,8 @@ export function PlanProgressStrip({ plan }: PlanProgressStripProps) {
         value={completed}
         max={max}
         color="#22c55e"
-        icon={Flame}
+        icon={weekIcon}
+        iconColor={weekIconColor}
       />
       <SteppedProgress
         label={habitAchieved ? "Lifestyle progress" : "Habit progress"}

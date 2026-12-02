@@ -16,9 +16,9 @@ const plan = (over: Record<string, unknown> = {}) =>
     createdAt: "2026-09-01T00:00:00Z",
     ...over,
   }) as never;
-const support = (role: "tracking" | "consistency" | "training") =>
+const support = (role: "tracking" | "consistency" | "training", planId = "p1") =>
   ({
-    planId: "p1",
+    planId,
     coaching: { role, followUps: false, dataAccess: { workouts: false, sleep: false } },
     preferences: { coaching: role !== "tracking", weeklyReview: false },
   }) as never;
@@ -49,9 +49,9 @@ test("turning a coach-paused plan back on also resumes it", () => {
   assert.equal(supportFor(paused, plan(), false).resume, false);
 });
 
-test("a coached plan with no recent logs has gone quiet", () => {
+test("a coached plan with no recent logs has gone quiet when not cutting it close yet", () => {
   const entries = [{ id: "e", activityId: "run", datetime: "2026-10-13T08:00:00Z", userId: "u", quantity: 3, createdAt: "2026-10-13T08:00:00Z" }] as never;
-  const alert = planAlert({ plan: plan(), entries, state: state(), now })!;
+  const alert = planAlert({ plan: plan({ timesPerWeek: 2 }), entries, state: state(), now })!;
   assert.equal(alert.status, "quiet");
   assert.equal(alertFact(alert), "8 days without a log");
 });
@@ -105,11 +105,12 @@ test("answering the coach's nudge quiets a gone-quiet plan for a day", () => {
   const answered = state({
     monitoring: { requests: [{ id: "n", planIds: ["p1"], kind: "nudge", requiresReply: true, createdAt: "2026-10-20T08:00:00Z", resolvedAt: "2026-10-21T09:00:00Z" }], reviewed: {}, pausedPlanIds: [] },
   });
-  // Twice a week: quiet after 8 days, but this week still has room, so it is not at risk.
-  const twice = plan({ timesPerWeek: 2 });
-  assert.equal(planAlert({ plan: twice, entries, state: answered, now }), null);
+  // Once a week: quiet after 9 days, and not at risk until Friday (so Thursday checks the 24h nudge-quiet window).
+  const once = plan({ timesPerWeek: 1 });
+  const oldEntries = [{ id: "e", activityId: "run", datetime: "2026-10-12T08:00:00Z", userId: "u", quantity: 3, createdAt: "2026-10-12T08:00:00Z" }] as never;
+  assert.equal(planAlert({ plan: once, entries: oldEntries, state: answered, now }), null);
   const later = new Date("2026-10-22T10:00:00Z");
-  assert.equal(planAlert({ plan: twice, entries, state: answered, now: later })?.status, "quiet");
+  assert.equal(planAlert({ plan: once, entries: oldEntries, state: answered, now: later })?.status, "quiet");
 });
 
 test("with coaching off, or a plan just tracked, the coach has nothing waiting", () => {
@@ -130,6 +131,55 @@ test("a plan the coach was told to leave quiet shows no alert until two days aft
   assert.equal(planAlert({ plan: plan(), entries, state: quiet, now: new Date("2026-10-25T20:00:00Z") }), null);
   // Back on the 25th: the coach checks in the morning of the 26th, and nothing else asks until the 28th.
   assert.equal(planAlert({ plan: plan(), entries, state: quiet, now: new Date("2026-10-26T10:00:00Z") }), null);
-  assert.equal(planAlert({ plan: plan(), entries, state: quiet, now: new Date("2026-10-27T20:00:00Z") }), null);
-  assert.equal(planAlert({ plan: plan(), entries, state: quiet, now: new Date("2026-10-28T10:00:00Z") })?.status, "quiet");
+  assert.equal(planAlert({ plan: plan({ timesPerWeek: 2 }), entries, state: quiet, now: new Date("2026-10-27T20:00:00Z") }), null);
+  assert.equal(planAlert({ plan: plan({ timesPerWeek: 2 }), entries, state: quiet, now: new Date("2026-10-28T10:00:00Z") })?.status, "quiet");
+});
+
+test("multiple at-risk plans batch into one calm Coach tab item with a motivation line", () => {
+  const p1 = plan({ id: "p1", goal: "Run", emoji: "🏃", timesPerWeek: 3, activities: [run] });
+  const readAct = { id: "read", title: "Reading", emoji: "📖", measure: "pages" };
+  const p2 = plan({ id: "p2", goal: "Read", emoji: "📖", timesPerWeek: 3, activities: [readAct] });
+  // Logged 3 days ago (Sun Oct 18 -> wait, logged Sat Oct 17 so not slipping, 0 this week on Wed -> at_risk!)
+  const entries = [
+    { id: "e1", activityId: "run", datetime: "2026-10-17T18:00:00Z", userId: "u", quantity: 3, createdAt: "2026-10-17T18:00:00Z" },
+    { id: "e2", activityId: "read", datetime: "2026-10-17T18:00:00Z", userId: "u", quantity: 20, createdAt: "2026-10-17T18:00:00Z" },
+  ] as never;
+  const s = state({ supports: { p1: support("consistency", "p1"), p2: support("consistency", "p2") } });
+  const items = coachItems({ plans: [p1, p2], entries, state: s, attention: [], metrics: [], checkedInToday: true, answeredMisses: [], now });
+  assert.equal(items.length, 1);
+  assert.equal(items[0].kind, "at_risk_batch");
+  if (items[0].kind === "at_risk_batch") {
+    assert.equal(items[0].plans.length, 2);
+    assert.ok(items[0].motivation.length > 20);
+  }
+});
+
+test("auto-paused inactivity notices appear in Coach tab until dismissed or plan resumed", () => {
+  const pausedPlan = plan({ id: "p1", isPaused: true });
+  const notice = {
+    id: "paused:p1:2026-10-18",
+    planId: "p1",
+    planGoal: "Run a 10K",
+    planEmoji: "🏃",
+    action: "paused" as const,
+    reason: "No activity for 2 weeks in a row",
+    createdAt: "2026-10-18T10:00:00Z",
+  };
+  const s = state({ monitoring: { requests: [], reviewed: {}, pausedPlanIds: [], inactivityNotices: [notice] } });
+  const items = coachItems({ plans: [pausedPlan], entries: [], state: s, attention: [], metrics: [], checkedInToday: true, answeredMisses: [], now });
+  assert.equal(items.length, 1);
+  assert.equal(items[0].kind, "inactivity");
+
+  // Once resumed, the notice leaves the list automatically.
+  const resumed = coachItems({
+    plans: [plan({ id: "p1", isPaused: false })],
+    entries: [{ id: "e", activityId: "run", datetime: "2026-10-21T08:00:00Z", userId: "u", quantity: 3, createdAt: "2026-10-21T08:00:00Z" }] as never,
+    state: s,
+    attention: [],
+    metrics: [],
+    checkedInToday: true,
+    answeredMisses: [],
+    now,
+  });
+  assert.equal(resumed.some((i) => i.kind === "inactivity"), false);
 });

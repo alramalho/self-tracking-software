@@ -8,6 +8,7 @@ import type { DrawerOption } from "@/components/drawer/types";
 import { startCoachAttentionAction } from "@/contexts/ai/service";
 import { useCurrentUser } from "@/contexts/users";
 import { getCoachPersonalityConfig } from "@/lib/coachPersonality";
+import { coachFace } from "./face";
 import { CoverageAnswer } from "./CoverageAnswer";
 import { MISS_REASONS } from "./missReasons";
 import type { TalkReason } from "./talk/types";
@@ -30,8 +31,19 @@ export function CoachItemDrawer({ item, onClose, onCheckIn }: CoachItemDrawerPro
   const navigate = useNavigate();
   const { currentUser } = useCurrentUser();
   const coach = getCoachPersonalityConfig(currentUser?.coachPersonality);
+  const face = coachFace(currentUser?.coachPersonality);
   const post = useMutation({
     mutationFn: ({ path, body }: { path: string; body: unknown }) => api.post(path, body),
+    onSuccess: async () => {
+      await client.invalidateQueries();
+      onClose();
+    },
+  });
+  const noticeAction = useMutation({
+    mutationFn: async ({ path, body, dismissId }: { path?: string; body?: unknown; dismissId: string }) => {
+      if (path) await api.post(path, body ?? {});
+      await api.post(`/follow-through/inactivity-notices/${encodeURIComponent(dismissId)}/dismiss`, {});
+    },
     onSuccess: async () => {
       await client.invalidateQueries();
       onClose();
@@ -59,6 +71,7 @@ export function CoachItemDrawer({ item, onClose, onCheckIn }: CoachItemDrawerPro
   };
   // "Done some, just not logged?": yes opens logging (the alert is answered for the week), "Not lately" asks why.
   const [notLately, setNotLately] = useState(false);
+  const [selectedBatchPlanId, setSelectedBatchPlanId] = useState<string | null>(null);
   const catchUp = (planId: string, activityId?: string) => {
     void api.post(`/follow-through/plans/${encodeURIComponent(planId)}/caught-up`, {}).catch(() => {});
     logActivity(activityId);
@@ -68,8 +81,22 @@ export function CoachItemDrawer({ item, onClose, onCheckIn }: CoachItemDrawerPro
     navigate({ to: "/add", search: activityId ? { activityId } : {} });
   };
   if (!item) return null;
-  const busy = post.isPending || attention.isPending;
-  const error = errorText(post.error ?? attention.error);
+  const busy = post.isPending || attention.isPending || noticeAction.isPending;
+  const error = errorText(post.error ?? attention.error ?? noticeAction.error);
+
+  const coachNote = (text: string) => (
+    <div
+      data-testid="coach-motivation-note"
+      className="flex items-start gap-3 rounded-2xl bg-muted/60 p-3.5 text-left"
+    >
+      <img src={face} alt="" className="h-[34px] w-[34px] shrink-0" />
+      <div className="min-w-0 flex-1 space-y-0.5">
+        <p className="text-xs font-semibold text-muted-foreground">{coach.name}</p>
+        <p className="text-[15px] leading-[21px] text-foreground">{text}</p>
+      </div>
+    </div>
+  );
+
   return (
     <ActionDrawer open label={item.title} onClose={onClose}>
       {content(item)}
@@ -84,6 +111,67 @@ export function CoachItemDrawer({ item, onClose, onCheckIn }: CoachItemDrawerPro
         const plan = alert.plan;
         const activity = plan.activities[0];
         const missed = alert.status === "missed";
+        if (alert.status === "at_risk") {
+          return (
+            <>
+              <DrawerHeader emoji={activity?.emoji ?? plan.emoji} title={it.title} subtitle={alertFact(alert)} />
+              {!!alert.motivation && coachNote(alert.motivation)}
+              <DrawerButton
+                testId="coach-at-risk-log"
+                label={`Log ${activity?.title ?? plan.goal}`}
+                disabled={busy}
+                onClick={() => logActivity(plan.activities.length === 1 ? activity?.id : undefined)}
+              />
+              <DrawerOptions
+                label="Not working right now?"
+                options={[
+                  {
+                    label: "Pause this plan",
+                    disabled: busy,
+                    onClick: () =>
+                      post.mutate({ path: `/plans/${encodeURIComponent(plan.id)}/pause`, body: { reason: "Paused from coach check-in" } }),
+                  },
+                  {
+                    label: "Archive this plan",
+                    disabled: busy,
+                    onClick: () => post.mutate({ path: `/plans/${encodeURIComponent(plan.id)}/archive`, body: {} }),
+                  },
+                  { label: "Open plan", onClick: () => openPlan(plan.id) },
+                ]}
+              />
+            </>
+          );
+        }
+        if (missed && alert.missed?.done === 0) {
+          return (
+            <>
+              <DrawerHeader emoji={activity?.emoji ?? plan.emoji} title={it.title} subtitle={alertFact(alert)} />
+              {coachNote("Nothing logged all week — no judgment, life happens. Pause it for now, or keep it active this week?")}
+              <DrawerOptions
+                options={[
+                  { label: "Yes, I did some — log it", onClick: () => catchUp(plan.id, activity?.id) },
+                  {
+                    label: "Pause this plan",
+                    disabled: busy,
+                    onClick: () =>
+                      post.mutate({ path: `/plans/${encodeURIComponent(plan.id)}/pause`, body: { reason: "Paused after quiet week" } }),
+                  },
+                  {
+                    label: "Keep going this week",
+                    disabled: busy,
+                    onClick: () =>
+                      post.mutate({ path: `/follow-through/plans/${encodeURIComponent(plan.id)}/keep-going`, body: {} }),
+                  },
+                  {
+                    label: "Archive this plan",
+                    disabled: busy,
+                    onClick: () => post.mutate({ path: `/plans/${encodeURIComponent(plan.id)}/archive`, body: {} }),
+                  },
+                ]}
+              />
+            </>
+          );
+        }
         const reasons: DrawerOption[] = [
           ...MISS_REASONS.map((reason) => ({ label: reason.label, onClick: () => talkAbout(plan.id, reason.id, missed) })),
           { label: "Something else", onClick: () => talkAbout(plan.id, "other", missed) },
@@ -107,6 +195,127 @@ export function CoachItemDrawer({ item, onClose, onCheckIn }: CoachItemDrawerPro
                 { label: `Talk to ${coach.name}`, onClick: () => talkAbout(plan.id, "talk", missed) },
                 { label: "Open plan", onClick: () => openPlan(plan.id) },
               ]}
+            />
+          </>
+        );
+      }
+      case "at_risk_batch": {
+        const picked = selectedBatchPlanId ? it.plans.find((p) => p.plan.id === selectedBatchPlanId) : undefined;
+        if (picked) {
+          const plan = picked.plan;
+          const activity = plan.activities[0];
+          return (
+            <>
+              <DrawerHeader
+                emoji={activity?.emoji ?? plan.emoji}
+                title={plan.goal}
+                subtitle={`${picked.needed} ${picked.needed === 1 ? "session" : "sessions"} left · ${picked.daysLeft} ${picked.daysLeft === 1 ? "day" : "days"} to go`}
+              />
+              <DrawerButton
+                label={`Log ${activity?.title ?? plan.goal}`}
+                disabled={busy}
+                onClick={() => logActivity(plan.activities.length === 1 ? activity?.id : undefined)}
+              />
+              <DrawerOptions
+                label="Or park it"
+                options={[
+                  {
+                    label: "Pause this plan",
+                    disabled: busy,
+                    onClick: () =>
+                      post.mutate({ path: `/plans/${encodeURIComponent(plan.id)}/pause`, body: { reason: "Paused from coach check-in" } }),
+                  },
+                  {
+                    label: "Archive this plan",
+                    disabled: busy,
+                    onClick: () => post.mutate({ path: `/plans/${encodeURIComponent(plan.id)}/archive`, body: {} }),
+                  },
+                  { label: "Open plan", onClick: () => openPlan(plan.id) },
+                  { label: `Back to all ${it.plans.length}`, onClick: () => setSelectedBatchPlanId(null) },
+                ]}
+              />
+            </>
+          );
+        }
+        return (
+          <>
+            <DrawerHeader
+              emoji="⚠️"
+              title={it.title}
+              subtitle="Do one to clear the warning, or pause what isn't realistic."
+            />
+            {coachNote(it.motivation)}
+            <DrawerOptions
+              label="Cutting it close"
+              options={it.plans.map((entry) => ({
+                label: `${entry.plan.emoji ?? entry.plan.activities[0]?.emoji ?? "📋"} ${entry.plan.goal}`,
+                trailing: (
+                  <span className="text-[13px] text-muted-foreground">
+                    {entry.needed} left · {entry.daysLeft}d
+                  </span>
+                ),
+                onClick: () => setSelectedBatchPlanId(entry.plan.id),
+              }))}
+            />
+          </>
+        );
+      }
+      case "inactivity": {
+        const { notice } = it;
+        const paused = notice.action === "paused";
+        return (
+          <>
+            <DrawerHeader emoji={it.emoji} title={it.title} subtitle={it.label} />
+            {coachNote(
+              paused
+                ? "I paused this because there were no logs for two weeks in a row without a heads-up. Keeping your list honest."
+                : "I archived this after two quiet weeks on pause so your active list stays clean. You can bring it back anytime.",
+            )}
+            <DrawerOptions
+              options={
+                paused
+                  ? [
+                      {
+                        label: "Resume plan",
+                        disabled: busy,
+                        onClick: () =>
+                          noticeAction.mutate({
+                            path: `/plans/${encodeURIComponent(notice.planId)}/resume`,
+                            dismissId: notice.id,
+                          }),
+                      },
+                      {
+                        label: "Archive plan",
+                        disabled: busy,
+                        onClick: () =>
+                          noticeAction.mutate({
+                            path: `/plans/${encodeURIComponent(notice.planId)}/archive`,
+                            dismissId: notice.id,
+                          }),
+                      },
+                      {
+                        label: "Got it, leave it paused",
+                        disabled: busy,
+                        onClick: () => noticeAction.mutate({ dismissId: notice.id }),
+                      },
+                    ]
+                  : [
+                      {
+                        label: "Restore plan",
+                        disabled: busy,
+                        onClick: () =>
+                          noticeAction.mutate({
+                            path: `/plans/${encodeURIComponent(notice.planId)}/unarchive`,
+                            dismissId: notice.id,
+                          }),
+                      },
+                      {
+                        label: "Got it",
+                        disabled: busy,
+                        onClick: () => noticeAction.mutate({ dismissId: notice.id }),
+                      },
+                    ]
+              }
             />
           </>
         );

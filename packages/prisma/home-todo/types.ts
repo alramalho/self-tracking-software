@@ -1,4 +1,5 @@
 import type { PlanWeekProjection } from "../plan-week/types";
+import type { WeekPlanStatus } from "../follow-through/pace";
 
 export type HomeItemKind = "scheduled" | "flexible" | "done";
 
@@ -50,7 +51,15 @@ export type HomeProgressStreak = {
 
 export type HomeProgressInput = {
   projection: PlanWeekProjection;
-  plans: { id: string; goal: string; emoji?: string | null; activities?: { id: string; emoji?: string | null }[]; progress?: HomeProgressStreak | null }[];
+  plans: {
+    id: string;
+    goal: string;
+    emoji?: string | null;
+    createdAt?: Date | string | null;
+    isPaused?: boolean | null;
+    activities?: { id: string; emoji?: string | null }[];
+    progress?: HomeProgressStreak | null;
+  }[];
   entries: HomeDaysInput["entries"];
 };
 
@@ -59,7 +68,7 @@ export type HomeProgressRow = {
   planId: string;
   goal: string;
   emoji: string;
-  week: { done: number; target: number };
+  week: { done: number; target: number; status: WeekPlanStatus };
   streak: { stage: "Habit" | "Lifestyle"; value: number; target: number };
 };
 

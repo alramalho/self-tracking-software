@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Image, Pressable, Switch, View } from "react-native";
 import { router } from "expo-router";
-import { ChevronRight } from "lucide-react-native";
+import { ChevronRight, TriangleAlert } from "lucide-react-native";
 import { formatDistanceToNowStrict } from "date-fns";
 import { Text } from "@/components/typography/Text";
 import { Panel, Screen, Status, useColors } from "@/components/ui";
@@ -65,14 +65,20 @@ function CoachRow({ item, onPress }: CoachRowProps) {
         opacity: pressed ? 0.6 : 1,
       })}
     >
-      <Text style={{ width: 36, textAlign: "center", fontSize: 22 }}>{item.emoji}</Text>
+      {item.kind === "at_risk_batch" ? (
+        <View style={{ width: 36, alignItems: "center" }}>
+          <TriangleAlert size={22} color="#f59e0b" />
+        </View>
+      ) : (
+        <Text style={{ width: 36, textAlign: "center", fontSize: 22 }}>{item.emoji}</Text>
+      )}
       <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
         <Text numberOfLines={1} style={{ color: c.text, fontSize: 15, fontWeight: "600" }}>
           {item.title}
         </Text>
         <Text numberOfLines={1} style={{ color: c.muted, fontSize: 13 }}>
           {/* Alerts and today's check-in are states, not messages: no time. */}
-          {item.kind === "alert" || item.kind === "checkin"
+          {item.kind === "alert" || item.kind === "at_risk_batch" || item.kind === "checkin"
             ? item.label
             : `${item.label} · ${formatDistanceToNowStrict(new Date(item.at), { addSuffix: true })}`}
         </Text>

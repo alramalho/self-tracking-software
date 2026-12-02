@@ -10,6 +10,7 @@ import { useEffect, useState } from "react";
 import { Pressable, View, useWindowDimensions } from "react-native";
 import { Text } from "@/components/typography/Text";
 import { router, useLocalSearchParams } from "expo-router";
+import { planWeekStatus } from "@tsw/prisma/follow-through/pace";
 import { Copy, Screen, Status, useColors } from "@/components/ui";
 import { useCurrentUser, usePlans, useEntries } from "@/data/queries";
 import { PlanCard } from "./PlanCard";
@@ -94,6 +95,7 @@ export default function PlansScreen() {
               <PlanTile
                 key={p.id}
                 plan={p}
+                weekStatus={planWeekStatus({ plan: p, entries: entries.data ?? [] }).status}
                 index={index}
                 count={visible.length}
                 columns={columns}

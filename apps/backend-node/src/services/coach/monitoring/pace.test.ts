@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { planPace, weekAtRisk } from "@tsw/prisma/follow-through/pace";
+import { planPace, planWeekStatus, weekAtRisk, weekPlanStatus } from "@tsw/prisma/follow-through/pace";
 
 const now = new Date("2026-09-30T18:00:00Z");
 const daysAgo = (n: number) => new Date(now.getTime() - n * 86_400_000);
@@ -54,5 +54,107 @@ describe("week at risk (the dashed amber dots)", () => {
   it("gives a once-a-week plan until the last two days", () => {
     expect(weekAtRisk({ target: 1, doneDays: 0, daysLeft: 3 })).toBe(false);
     expect(weekAtRisk({ target: 1, doneDays: 0, daysLeft: 2 })).toBe(true);
+  });
+});
+
+describe("weekPlanStatus (orange warning, red cross, and creation-week protection)", () => {
+  const weekStartKey = "2026-10-18"; // Sunday
+
+  it("progresses from on_track → at_risk → off_track → completed across a normal week", () => {
+    // 3x/week plan created last month
+    expect(
+      weekPlanStatus({ target: 3, doneDays: 0, openDays: 5, todayKey: "2026-10-20", weekStartKey, createdDateKey: "2026-09-01" }),
+    ).toBe("on_track"); // Tue: 5 days left, 2 spare
+    expect(
+      weekPlanStatus({ target: 3, doneDays: 0, openDays: 4, todayKey: "2026-10-21", weekStartKey, createdDateKey: "2026-09-01" }),
+    ).toBe("at_risk"); // Wed: 4 days left, 1 spare
+    expect(
+      weekPlanStatus({ target: 3, doneDays: 0, openDays: 3, todayKey: "2026-10-22", weekStartKey, createdDateKey: "2026-09-01" }),
+    ).toBe("at_risk"); // Thu: 3 days left, 0 spare
+    expect(
+      weekPlanStatus({ target: 3, doneDays: 0, openDays: 2, todayKey: "2026-10-23", weekStartKey, createdDateKey: "2026-09-01" }),
+    ).toBe("off_track"); // Fri: 2 days left, 3 needed
+    expect(
+      weekPlanStatus({ target: 3, doneDays: 3, openDays: 1, todayKey: "2026-10-24", weekStartKey, createdDateKey: "2026-09-01" }),
+    ).toBe("completed");
+  });
+
+  it("clears at_risk for the rest of the day once the user logs today, while keeping off_track visible", () => {
+    // Wed: 1 done today, 2 more needed, 3 remaining open days (Thu–Sat) -> spare 1, but logged today!
+    expect(
+      weekPlanStatus({
+        target: 3,
+        doneDays: 1,
+        openDays: 3,
+        todayKey: "2026-10-21",
+        weekStartKey,
+        createdDateKey: "2026-09-01",
+        loggedToday: true,
+      }),
+    ).toBe("on_track");
+    // Fri: 1 done today, 2 more needed, only 1 day left (Sat) -> genuinely off track
+    expect(
+      weekPlanStatus({
+        target: 3,
+        doneDays: 1,
+        openDays: 1,
+        todayKey: "2026-10-23",
+        weekStartKey,
+        createdDateKey: "2026-09-01",
+        loggedToday: true,
+      }),
+    ).toBe("off_track");
+  });
+
+  it("never warns on creation day or on an impossible mid-week creation", () => {
+    // Created Friday with 4x/week (only 2 days left in the week) -> neutral Fri and Sat
+    expect(
+      weekPlanStatus({ target: 4, doneDays: 0, openDays: 2, todayKey: "2026-10-23", weekStartKey, createdDateKey: "2026-10-23" }),
+    ).toBe("on_track");
+    expect(
+      weekPlanStatus({ target: 4, doneDays: 0, openDays: 1, todayKey: "2026-10-24", weekStartKey, createdDateKey: "2026-10-23" }),
+    ).toBe("on_track");
+
+    // Created Wednesday with 3x/week (4 days left, initial spare = 1) -> neutral Wed, at_risk Thu if skipped, off_track Fri
+    expect(
+      weekPlanStatus({ target: 3, doneDays: 0, openDays: 4, todayKey: "2026-10-21", weekStartKey, createdDateKey: "2026-10-21" }),
+    ).toBe("on_track");
+    expect(
+      weekPlanStatus({ target: 3, doneDays: 0, openDays: 3, todayKey: "2026-10-22", weekStartKey, createdDateKey: "2026-10-21" }),
+    ).toBe("at_risk");
+    expect(
+      weekPlanStatus({ target: 3, doneDays: 0, openDays: 2, todayKey: "2026-10-23", weekStartKey, createdDateKey: "2026-10-21" }),
+    ).toBe("off_track");
+  });
+
+  it("keeps daily (7x/week) plans neutral while on schedule and flags off_track after a missed day", () => {
+    expect(
+      weekPlanStatus({ target: 7, doneDays: 3, openDays: 4, todayKey: "2026-10-21", weekStartKey, createdDateKey: "2026-09-01" }),
+    ).toBe("on_track");
+    expect(
+      weekPlanStatus({ target: 7, doneDays: 2, openDays: 4, todayKey: "2026-10-21", weekStartKey, createdDateKey: "2026-09-01" }),
+    ).toBe("off_track");
+  });
+
+  it("planWeekStatus computes end-to-end status for weekly and paused plans", () => {
+    const basePlan = {
+      outlineType: "TIMES_PER_WEEK",
+      timesPerWeek: 3,
+      createdAt: "2026-09-01T00:00:00Z",
+      activities: [{ id: "run" }],
+    };
+    const wed = new Date("2026-10-21T12:00:00Z");
+    expect(planWeekStatus({ plan: basePlan, entries: [], now: wed, timezone: "UTC" }).status).toBe("at_risk");
+    expect(
+      planWeekStatus({
+        plan: basePlan,
+        entries: [{ activityId: "run", datetime: "2026-10-21T08:00:00Z" }],
+        now: wed,
+        timezone: "UTC",
+      }).status,
+    ).toBe("on_track");
+    expect(planWeekStatus({ plan: { ...basePlan, isPaused: true }, entries: [], now: wed, timezone: "UTC" }).status).toBe(
+      "on_track",
+    );
   });
 });

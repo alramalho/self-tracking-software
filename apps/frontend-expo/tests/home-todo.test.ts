@@ -115,8 +115,25 @@ test("under the two weeks, each plan shows this week's sessions and its streak t
   assert.deepEqual(
     rows.map((row) => [row.planId, row.week, row.streak]),
     [
-      ["runs", { done: 0, target: 2 }, { stage: "Habit", value: 2, target: 4 }],
-      ["reads", { done: 1, target: 3 }, { stage: "Lifestyle", value: 5, target: 9 }],
+      ["runs", { done: 0, target: 2, status: "on_track" }, { stage: "Habit", value: 2, target: 4 }],
+      ["reads", { done: 1, target: 3, status: "on_track" }, { stage: "Lifestyle", value: 5, target: 9 }],
+    ],
+  );
+});
+
+test("homeProgress reflects at_risk, off_track, and creation-week protection", () => {
+  const oldAtRisk = { ...readPlan, id: "p-risk", createdAt: "2026-09-01T00:00:00Z", timesPerWeek: 3 };
+  const oldOffTrack = { ...readPlan, id: "p-off", createdAt: "2026-09-01T00:00:00Z", timesPerWeek: 5 };
+  const brandNew = { ...readPlan, id: "p-new", createdAt: "2026-10-21T08:00:00Z", timesPerWeek: 5 };
+  const plans = [oldAtRisk, oldOffTrack, brandNew];
+  const projection = buildPlanWeekProjection({ plans, entries: [], now, weekCount: 2 });
+  const rows = homeProgress({ projection, plans, entries: [] });
+  assert.deepEqual(
+    rows.map((row) => [row.planId, row.week.status]),
+    [
+      ["p-risk", "at_risk"],
+      ["p-off", "off_track"],
+      ["p-new", "on_track"],
     ],
   );
 });

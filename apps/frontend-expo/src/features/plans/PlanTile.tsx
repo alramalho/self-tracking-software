@@ -1,3 +1,5 @@
+import { View } from "react-native";
+import { CircleX, TriangleAlert } from "lucide-react-native";
 import { Text } from "@/components/typography/Text";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import Animated, {
@@ -10,6 +12,7 @@ import { useColors } from "@/components/ui";
 import type { PlanTileProps } from "./types";
 export function PlanTile({
   plan,
+  weekStatus,
   index,
   count,
   columns,
@@ -64,12 +67,15 @@ export function PlanTile({
       { scale: withSpring(dragging.value ? 1.08 : 1) },
     ],
   }));
+  const showStatus = !plan.archivedAt && !plan.isPaused && (weekStatus === "at_risk" || weekStatus === "off_track");
+  const statusNote =
+    showStatus && weekStatus === "off_track" ? ", off track" : showStatus && weekStatus === "at_risk" ? ", at risk" : "";
   return (
     <GestureDetector gesture={Gesture.Exclusive(pan, tap)}>
       <Animated.View
         accessible
         accessibilityRole="button"
-        accessibilityLabel={plan.goal}
+        accessibilityLabel={`${plan.goal}${statusNote}`}
         accessibilityHint="Hold and drag to reorder"
         accessibilityState={{ selected, disabled }}
         onAccessibilityTap={onSelect}
@@ -105,6 +111,18 @@ export function PlanTile({
         <Text style={{ fontSize: 48 }}>
           {plan.emoji || plan.goal.slice(0, 2)}
         </Text>
+        {showStatus && (
+          <View
+            testID={`plan-tile-status-${plan.id}-${weekStatus}`}
+            style={{ position: "absolute", top: 4, right: 4 }}
+          >
+            {weekStatus === "off_track" ? (
+              <CircleX size={14} color="#ef4444" />
+            ) : (
+              <TriangleAlert size={14} color="#f59e0b" />
+            )}
+          </View>
+        )}
       </Animated.View>
     </GestureDetector>
   );

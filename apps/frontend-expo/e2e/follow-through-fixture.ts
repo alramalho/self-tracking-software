@@ -69,6 +69,8 @@ export function followThroughFixture(
         planProposals: [{ planId, planGoal: state.plans[0].goal, planEmoji: "🏃", description: "A lighter week", patch: { plan: { timesPerWeek: 2 } }, status: null }] },
     ];
     if (body?.messages) state.messages = body.messages;
+    if (body?.supports) support.supports = body.supports;
+    if (body?.clearChecks) support.checks = {};
     if (body?.monitoring) Object.assign(support.monitoring, body.monitoring);
     for (const update of body?.planOverrides ?? []) {
       const plan = state.plans.find((p: any) => p.id === update.id);

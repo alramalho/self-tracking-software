@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { format, isSameWeek } from "date-fns";
-import { Flame, Medal, Rocket, Settings2, Sprout } from "lucide-react";
+import { CircleX, Flame, Medal, Rocket, Settings2, Sprout, TriangleAlert } from "lucide-react";
+import { planWeekStatus } from "@tsw/prisma/follow-through/pace";
 import { useActivities } from "@/contexts/activities/useActivities";
 import PlanActivityEntriesRenderer from "./PlanActivityEntriesRenderer";
 import { CirclePlanSection } from "./circles/CirclePlanSection";
@@ -11,6 +12,7 @@ import type { PlanProgressStripProps, PlanRendererv2Props } from "./plans/types"
 
 /** This week's days, then habit or lifestyle steps. */
 const PlanProgressStrip = ({ plan }: PlanProgressStripProps) => {
+  const { activityEntries } = useActivities();
   const currentWeek = plan.progress?.weeks?.find((week) => isSameWeek(new Date(week.startDate), new Date()));
   if (!currentWeek || !plan.progress?.achievement) return null;
   const totalPlanned =
@@ -22,6 +24,27 @@ const PlanProgressStrip = ({ plan }: PlanProgressStripProps) => {
       format(new Date(entry.datetime ?? entry.date ?? 0), "yyyy-MM-dd"),
     ),
   ).size;
+  const weekStatus = planWeekStatus({
+    plan: {
+      outlineType: plan.outlineType,
+      timesPerWeek: totalPlanned || plan.timesPerWeek,
+      createdAt: plan.createdAt,
+      finishingDate: plan.finishingDate,
+      isPaused: plan.isPaused,
+      pauseHistory: (plan as { pauseHistory?: unknown }).pauseHistory,
+      activities: plan.activities,
+      sessions: plan.sessions,
+    },
+    entries: activityEntries ?? [],
+  }).status;
+  const weekGoalIcon =
+    weekStatus === "off_track" ? (
+      <CircleX size={19} className="text-red-500" />
+    ) : weekStatus === "at_risk" ? (
+      <TriangleAlert size={19} className="text-amber-500" />
+    ) : (
+      <Flame size={19} className="text-orange-400" />
+    );
   const streak = plan.progress.achievement.streak ?? 0;
   const habitAchieved = plan.progress.habitAchievement?.isAchieved || streak >= 4;
   return (
@@ -29,7 +52,7 @@ const PlanProgressStrip = ({ plan }: PlanProgressStripProps) => {
       <SteppedBarProgress
         value={totalCompleted}
         maxValue={totalPlanned}
-        goal={<Flame size={19} className="text-orange-400" />}
+        goal={weekGoalIcon}
         className="w-full"
         emptyColor="bg-muted/60"
       />

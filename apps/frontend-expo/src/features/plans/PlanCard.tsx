@@ -152,7 +152,7 @@ export function PlanCard({
           />
         )}
       </Reveal>
-      {detail && <PlanProgressStrip plan={plan} />}
+      {detail && <PlanProgressStrip plan={plan} entries={entries} />}
       {detail && (
         <Reveal id={`plan-weeks-${plan.id}`} delay={100}>
           <PlanWeeks plan={plan} entries={entries} />

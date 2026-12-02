@@ -7,7 +7,9 @@ import { useThemeColors } from "@/hooks/useThemeColors";
 import { getThemeVariants } from "@/utils/theme";
 import { useNavigate } from "@tanstack/react-router";
 import { addMonths } from "date-fns";
-import { Archive, ArchiveRestore, Loader2, Plus, PlusSquare, RefreshCw, Trash2 } from "lucide-react";
+import { Archive, ArchiveRestore, CircleX, Loader2, Plus, PlusSquare, RefreshCw, Trash2, TriangleAlert } from "lucide-react";
+import { planWeekStatus, type WeekPlanStatus } from "@tsw/prisma/follow-through/pace";
+import { useActivities } from "@/contexts/activities/useActivities";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import toast from "react-hot-toast";
 import Divider from "./Divider";
@@ -58,6 +60,7 @@ const sortPlansByOrder = (plans: CompletePlan[]): CompletePlan[] => {
 
 interface PlanCardProps {
   plan: CompletePlan;
+  weekStatus?: WeekPlanStatus;
   isSelected: boolean;
   isLoading?: boolean;
   isDragging?: boolean;
@@ -67,6 +70,7 @@ interface PlanCardProps {
 
 const PlanCard: React.FC<PlanCardProps> = ({
   plan,
+  weekStatus,
   isSelected,
   isLoading = false,
   isDragging = false,
@@ -76,6 +80,7 @@ const PlanCard: React.FC<PlanCardProps> = ({
   const isExpired = isPlanExpired(plan);
   const isArchived = isPlanArchived(plan);
   const isInactive = isExpired || isArchived;
+  const showStatus = !isInactive && !plan.isPaused && (weekStatus === "at_risk" || weekStatus === "off_track");
   const themeColors = useThemeColors();
   const variants = getThemeVariants(themeColors.raw);
 
@@ -97,6 +102,18 @@ const PlanCard: React.FC<PlanCardProps> = ({
       {isArchived && (
         <div className="absolute top-1 left-1 z-10 flex bg-transparent">
           <Archive className={`h-4 w-4 ${variants.fadedText}`} />
+        </div>
+      )}
+      {showStatus && (
+        <div
+          data-testid={`plan-tile-status-${plan.id}-${weekStatus}`}
+          className="absolute top-1.5 right-1.5 z-10 flex bg-transparent pointer-events-none"
+        >
+          {weekStatus === "off_track" ? (
+            <CircleX className="h-4 w-4 text-red-500" />
+          ) : (
+            <TriangleAlert className="h-4 w-4 text-amber-500" />
+          )}
         </div>
       )}
       <div
@@ -185,6 +202,7 @@ const PlansRenderer: React.FC<PlansRendererProps> = ({
   scrollTo,
 }) => {
   const { plans, isLoadingPlans, isFetchingPlans, upsertPlan, updatePlans, deletePlan, archivePlan, unarchivePlan, isArchivingPlan, isUnarchivingPlan } = usePlans();
+  const { activityEntries } = useActivities();
   const { maxPlans, userPlanType: userPaidPlanType } = usePaidPlan();
   const { setShowUpgradePopover } = useUpgrade();
   const navigate = useNavigate();
@@ -504,6 +522,7 @@ const PlansRenderer: React.FC<PlansRendererProps> = ({
               <SortablePlanCard
                 key={plan.id}
                 plan={plan}
+                weekStatus={planWeekStatus({ plan, entries: activityEntries ?? [] }).status}
                 isSelected={activeSelectedPlanId === plan.id}
                 isLoading={
                   activeSelectedPlanId === plan.id &&

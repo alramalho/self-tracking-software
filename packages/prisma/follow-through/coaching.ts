@@ -34,6 +34,17 @@ export interface CoachRequest {
   sessionId?: string;
   agenda?: CoachAgenda;
 }
+export interface CoachInactivityNotice {
+  id: string;
+  planId: string;
+  planGoal: string;
+  planEmoji: string | null;
+  action: "paused" | "archived";
+  reason: string;
+  createdAt: string;
+  dismissedAt?: string;
+}
+
 export interface CoachMonitoringState {
   requests: CoachRequest[];
   reviewed: Record<string, string>;
@@ -55,6 +66,14 @@ export interface CoachMonitoringState {
   /** Consistency plans that went quiet: the coach owes one "why you started / archive?" message. */
   lapsePlanIds?: string[];
   setupPlanIds?: string[];
+  /** Last weekStartKey (yyyy-MM-dd) for which an at-risk push was sent per plan. */
+  atRiskNotified?: Record<string, string>;
+  /** Last weekStartKey (yyyy-MM-dd) evaluated for zero-activity escalation per plan. */
+  inactivityChecked?: Record<string, string>;
+  /** Last weekStartKey (yyyy-MM-dd) where a week-1 pause-ask push was sent per plan. */
+  pauseAsked?: Record<string, string>;
+  /** Coach-initiated auto-pause and auto-archive notices shown in the Coach tab until dismissed. */
+  inactivityNotices?: CoachInactivityNotice[];
   outreachPaused?: boolean;
   lastOutreachAt?: string;
   lastExtraAt?: string;
