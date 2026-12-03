@@ -13,9 +13,34 @@ import {
   loadRememberedAccounts,
   saveRememberedAccounts,
 } from "./rememberedAccounts";
+import {
+  clearCachedSessionUserId,
+  loadCachedSessionUserId,
+  resolveSessionBoot,
+  saveCachedSessionUserId,
+} from "./cachedSession";
 import { watchBridge } from "@/native/watch/bridge";
 import { unregisterIosNotificationsForLogout } from "@/native/notifications";
 const Context = createContext<Session | null>(null);
+const OFFLINE_BOOT_GRACE_MS = 1500;
+const BOOT_STALL_MS = 6000;
+const TOKEN_TIMEOUT_MS = 5000;
+
+async function tokenWithTimeout(
+  getToken: () => Promise<string | null>,
+): Promise<string | null> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      getToken().catch(() => null),
+      new Promise<null>((resolve) => {
+        timer = setTimeout(() => resolve(null), TOKEN_TIMEOUT_MS);
+      }),
+    ]);
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
 /** Detaches this device from the active account before another one takes over. */
 function leaveActiveAccount() {
   return Promise.allSettled([
@@ -31,17 +56,58 @@ function ClerkSession({ children }: ChildrenProps) {
   const { user } = useUser();
   const [ready, setReady] = useState(false);
   const [remembered, setRemembered] = useState<RememberedAccount[] | null>(null);
+  const [cachedUserId, setCachedUserId] = useState<string | null>(null);
+  const [cachedLoaded, setCachedLoaded] = useState(false);
+  const [bootTimedOut, setBootTimedOut] = useState(false);
+  const [bootStalled, setBootStalled] = useState(false);
   const [switchingTo, setSwitchingTo] = useState<string | null>(null);
   const active = user ? toAccount(user) : null;
-  const isSignedIn = !!auth.isSignedIn;
+  const clerkSignedIn = !!auth.isSignedIn;
   useEffect(() => {
-    setTokenProvider(() => auth.getToken());
+    setTokenProvider(() =>
+      auth.isLoaded ? tokenWithTimeout(() => auth.getToken()) : Promise.resolve(null),
+    );
     setReady(auth.isLoaded);
     return () => setTokenProvider(async () => null);
   }, [auth.getToken, auth.isLoaded]);
   useEffect(() => {
     void loadRememberedAccounts().then(setRemembered);
+    void loadCachedSessionUserId().then((id) => {
+      setCachedUserId(id);
+      setCachedLoaded(true);
+    });
   }, []);
+  useEffect(() => {
+    if (auth.isLoaded) return;
+    const grace = setTimeout(() => setBootTimedOut(true), OFFLINE_BOOT_GRACE_MS);
+    const stall = setTimeout(() => setBootStalled(true), BOOT_STALL_MS);
+    return () => {
+      clearTimeout(grace);
+      clearTimeout(stall);
+    };
+  }, [auth.isLoaded]);
+  useEffect(() => {
+    if (!auth.isLoaded) return;
+    if (auth.isSignedIn && auth.userId) {
+      setCachedUserId(auth.userId);
+      void saveCachedSessionUserId(auth.userId);
+    } else if (!auth.isSignedIn && !switchingTo) {
+      setCachedUserId(null);
+      void clearCachedSessionUserId();
+    }
+  }, [auth.isLoaded, auth.isSignedIn, auth.userId, switchingTo]);
+
+  const boot = resolveSessionBoot({
+    clerkLoaded: ready,
+    clerkSignedIn,
+    clerkUserId: auth.userId ?? null,
+    cachedUserId,
+    cachedLoaded,
+    bootTimedOut,
+    rememberedLoaded: remembered !== null,
+    switchingTo,
+  });
+  const isSignedIn = boot.isSignedIn;
 
   const updateRemembered = async (
     change: (accounts: RememberedAccount[]) => RememberedAccount[],
@@ -65,6 +131,8 @@ function ClerkSession({ children }: ChildrenProps) {
     );
   };
   const logOut = async () => {
+    setCachedUserId(null);
+    await clearCachedSessionUserId();
     await leaveActiveAccount();
     await auth.signOut();
   };
@@ -112,10 +180,11 @@ function ClerkSession({ children }: ChildrenProps) {
   return (
     <Context.Provider
       value={{
-        userId: auth.userId ?? null,
-        isLoaded:
-          ready && remembered !== null && !switchingTo,
-        isSignedIn,
+        userId: boot.userId,
+        isLoaded: boot.isLoaded,
+        isSignedIn: boot.isSignedIn,
+        isOfflineAuth: boot.isOfflineAuth,
+        bootStalled: !boot.isLoaded && bootStalled,
         accounts: listAccounts(active, remembered ?? []),
         switchAccount: async (userId) => {
           const target = remembered?.find((account) => account.userId === userId);

@@ -5,22 +5,53 @@ import { HealthProvider } from "@/features/health/HealthProvider";
 import { OnboardingGate } from "@/features/onboarding/OnboardingGate";
 import { AiConsentGate } from "@/features/ai-consent/AiConsent";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
-import { Platform } from "react-native";
+import { ActivityIndicator, Platform, View, useColorScheme } from "react-native";
 import { Stack } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { AuthProvider, useSession } from "@/auth/provider";
 import { DataProvider } from "@/data/provider";
 import { ThemeProvider } from "@/components/theme";
-import { Status } from "@/components/ui";
+import { Text } from "@/components/typography/Text";
 import { useFonts } from "expo-font";
 import { useEffect } from "react";
 import * as SplashScreen from "expo-splash-screen";
 import { fonts } from "@/components/typography/fonts";
 
 void SplashScreen.preventAutoHideAsync();
+function BootScreen({ stalled }: { stalled?: boolean }) {
+  const dark = useColorScheme() !== "light";
+  const bg = dark ? "#1c1c1c" : "#f2f2f2";
+  const text = dark ? "#fafafa" : "#09090b";
+  const muted = dark ? "#a1a1aa" : "#71717a";
+  return (
+    <View
+      testID="app-boot-screen"
+      style={{
+        flex: 1,
+        backgroundColor: bg,
+        alignItems: "center",
+        justifyContent: "center",
+        padding: 32,
+        gap: 14,
+      }}
+    >
+      <ActivityIndicator size="large" color="#f59e0b" accessibilityLabel="Loading" />
+      {stalled && (
+        <View style={{ alignItems: "center", gap: 6 }}>
+          <Text style={{ color: text, fontSize: 16, fontWeight: "600", textAlign: "center" }}>
+            Still connecting…
+          </Text>
+          <Text style={{ color: muted, fontSize: 14, textAlign: "center", lineHeight: 20 }}>
+            Check your internet connection to finish signing in.
+          </Text>
+        </View>
+      )}
+    </View>
+  );
+}
 function Routes() {
   const session = useSession();
-  if (!session.isLoaded) return <Status loading />;
+  if (!session.isLoaded) return <BootScreen stalled={session.bootStalled} />;
   return (
     <DataProvider key={session.isSignedIn ? session.userId : "signed-out"}>
       <ThemeProvider>

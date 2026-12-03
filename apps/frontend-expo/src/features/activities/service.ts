@@ -13,7 +13,7 @@ export async function uploadActivityPhotos(entryId: string, photos: Photo[], cli
   form.append("clientRequestId", clientRequestId);
   await appendPhotos(form, photos);
   return (await api.put<ActivityEntry>(`/activities/activity-entries/${entryId}/photo`, form, {
-    timeout: 15000,
+    timeout: 30000,
   })).data;
 }
 

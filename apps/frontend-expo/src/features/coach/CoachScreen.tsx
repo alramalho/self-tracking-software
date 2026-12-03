@@ -1,13 +1,14 @@
 import { useState } from "react";
 import { Image, Pressable, Switch, View } from "react-native";
 import { router } from "expo-router";
-import { ChevronRight, TriangleAlert } from "lucide-react-native";
+import { ChevronRight, CloudOff, TriangleAlert } from "lucide-react-native";
 import { formatDistanceToNowStrict } from "date-fns";
 import { planWeekStatus } from "@tsw/prisma/follow-through/pace";
 import { Text } from "@/components/typography/Text";
-import { Panel, Screen, Status, useColors } from "@/components/ui";
+import { Button, Panel, Screen, Status, useColors } from "@/components/ui";
 import { useCurrentUser, useEntries, usePlans } from "@/data/queries";
 import { useRefresh } from "@/data/useRefresh";
+import { useConnectivity } from "@/features/offline/connectivity";
 import { coachIdentity } from "@/features/messages/coach";
 import { latestCoachChat } from "@/features/messages/service";
 import { MetricLogger } from "@/features/metrics/MetricLogger";
@@ -94,6 +95,7 @@ function CoachRow({ item, onPress }: CoachRowProps) {
 // for, and one switch per plan.
 export default function CoachScreen() {
   const c = useColors();
+  const { isOffline, checking, checkNow } = useConnectivity();
   const user = useCurrentUser();
   const plans = usePlans();
   const entries = useEntries();
@@ -123,59 +125,89 @@ export default function CoachScreen() {
   const allCompleted = showFireRow && statuses.every((s) => s === "completed");
   const bestStreak = Math.max(0, ...runningPlans.map((p) => p.progress?.achievement?.streak ?? 0));
   const openMessages = async () => {
+    if (isOffline) return;
     const chat = await latestCoachChat();
     router.push({ pathname: "/chat/[id]", params: { id: chat.id, type: "COACH" } });
   };
   return (
     <Screen testID="coach-screen" title="Coach" onRefresh={refresh} refreshing={refreshing}>
-      <Status loading={inbox.loading} error={inbox.error} retry={refresh} />
-      <Panel style={{ padding: 16, borderRadius: 18, gap: 14 }}>
-        <Pressable
-          testID="coach-settings"
-          accessibilityRole="button"
-          accessibilityLabel={`${coach.name} coach settings`}
-          onPress={() => setSettings(true)}
-          style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 12, opacity: pressed ? 0.6 : 1 })}
-        >
-          <Image source={coachAvatar(user.data?.coachPersonality === "STRATEGIST")} style={{ width: 48, height: 48 }} />
-          <View style={{ flex: 1 }}>
-            <Text style={{ color: c.text, fontSize: 16, fontWeight: "600" }}>{coach.name}</Text>
-            <Text style={{ color: c.muted, fontSize: 13 }}>{coach.title}</Text>
+      {isOffline ? (
+        <Panel testID="coach-offline-card" style={{ padding: 18, borderRadius: 18, gap: 14 }}>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
+            <Image
+              source={coachAvatar(user.data?.coachPersonality === "STRATEGIST")}
+              style={{ width: 48, height: 48, opacity: 0.7 }}
+            />
+            <View style={{ flex: 1, gap: 3 }}>
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+                <CloudOff size={15} color={c.muted} strokeWidth={2} />
+                <Text style={{ color: c.text, fontSize: 16, fontWeight: "700" }}>
+                  {coach.name} is offline
+                </Text>
+              </View>
+              <Text style={{ color: c.muted, fontSize: 13, lineHeight: 19 }}>
+                Coaching needs an internet connection. Your plans and activity logging still work offline.
+              </Text>
+            </View>
           </View>
-          <ChevronRight size={18} color={c.muted} />
-        </Pressable>
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 12, borderTopWidth: 1, borderColor: c.border, paddingTop: 14 }}>
-          <View style={{ flex: 1, gap: 2 }}>
-            <Text style={{ color: c.text, fontSize: 15, fontWeight: "600" }}>Coaching</Text>
-            <Text style={{ color: c.muted, fontSize: 13 }}>
-              {coaching.canCoach || !coaching.ready
-                ? "Check-ins when a plan needs you"
-                : "Coaching comes with Plus"}
-            </Text>
-          </View>
-          {/* Free accounts can start coaching here any time (iOS sells it through the App Store). */}
-          {coaching.ready && !coaching.canCoach && appleBilling ? (
+          <Button secondary busy={checking} onPress={() => void checkNow()}>
+            Try again
+          </Button>
+        </Panel>
+      ) : (
+        <>
+          <Status loading={inbox.loading} error={inbox.error} retry={refresh} />
+          <Panel style={{ padding: 16, borderRadius: 18, gap: 14 }}>
             <Pressable
-              testID="coach-get-plus"
+              testID="coach-settings"
               accessibilityRole="button"
-              onPress={() => router.push("/coaching" as never)}
-              style={({ pressed }) => ({ backgroundColor: c.accent, borderRadius: 999, paddingHorizontal: 14, paddingVertical: 7, opacity: pressed ? 0.7 : 1 })}
+              accessibilityLabel={`${coach.name} coach settings`}
+              onPress={() => setSettings(true)}
+              style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 12, opacity: pressed ? 0.6 : 1 })}
             >
-              <Text style={{ color: "white", fontSize: 14, fontWeight: "600" }}>See plans</Text>
+              <Image source={coachAvatar(user.data?.coachPersonality === "STRATEGIST")} style={{ width: 48, height: 48 }} />
+              <View style={{ flex: 1 }}>
+                <Text style={{ color: c.text, fontSize: 16, fontWeight: "600" }}>{coach.name}</Text>
+                <Text style={{ color: c.muted, fontSize: 13 }}>{coach.title}</Text>
+              </View>
+              <ChevronRight size={18} color={c.muted} />
             </Pressable>
-          ) : (
-          <Switch
-            testID="coach-master-switch"
-            accessibilityLabel="Coaching for all plans"
-            value={coaching.canCoach && coaching.master}
-            disabled={!coaching.ready || !coaching.canCoach || coaching.busy}
-            onValueChange={coaching.setMaster}
-            trackColor={{ true: c.accent }}
-          />
-          )}
-        </View>
-      </Panel>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 12, borderTopWidth: 1, borderColor: c.border, paddingTop: 14 }}>
+              <View style={{ flex: 1, gap: 2 }}>
+                <Text style={{ color: c.text, fontSize: 15, fontWeight: "600" }}>Coaching</Text>
+                <Text style={{ color: c.muted, fontSize: 13 }}>
+                  {coaching.canCoach || !coaching.ready
+                    ? "Check-ins when a plan needs you"
+                    : "Coaching comes with Plus"}
+                </Text>
+              </View>
+              {/* Free accounts can start coaching here any time (iOS sells it through the App Store). */}
+              {coaching.ready && !coaching.canCoach && appleBilling ? (
+                <Pressable
+                  testID="coach-get-plus"
+                  accessibilityRole="button"
+                  onPress={() => router.push("/coaching" as never)}
+                  style={({ pressed }) => ({ backgroundColor: c.accent, borderRadius: 999, paddingHorizontal: 14, paddingVertical: 7, opacity: pressed ? 0.7 : 1 })}
+                >
+                  <Text style={{ color: "white", fontSize: 14, fontWeight: "600" }}>See plans</Text>
+                </Pressable>
+              ) : (
+                <Switch
+                  testID="coach-master-switch"
+                  accessibilityLabel="Coaching for all plans"
+                  value={coaching.canCoach && coaching.master}
+                  disabled={!coaching.ready || !coaching.canCoach || coaching.busy}
+                  onValueChange={coaching.setMaster}
+                  trackColor={{ true: c.accent }}
+                />
+              )}
+            </View>
+          </Panel>
+        </>
+      )}
 
+      {!isOffline && (
+      <>
       <SectionLabel>Recent</SectionLabel>
       <Panel style={{ paddingVertical: 4, paddingHorizontal: 16, borderRadius: 18, gap: 0 }}>
         <Pressable
@@ -199,6 +231,8 @@ export default function CoachScreen() {
           <CoachRow key={item.id} item={item} onPress={() => setOpen(item)} />
         ))}
       </Panel>
+      </>
+      )}
 
       {inbox.upcoming.length > 0 && (
         <>
@@ -228,7 +262,7 @@ export default function CoachScreen() {
           <Panel
             key={plan.id}
             testID={`coach-plan-${plan.id}`}
-            style={{ padding: 16, borderRadius: 18, flexDirection: "row", alignItems: "center", gap: 12, opacity: coaching.master ? 1 : 0.5 }}
+            style={{ padding: 16, borderRadius: 18, flexDirection: "row", alignItems: "center", gap: 12, opacity: isOffline || !coaching.master ? 0.5 : 1 }}
           >
             <Text style={{ fontSize: 28 }}>{plan.emoji}</Text>
             <View style={{ flex: 1, gap: 2 }}>
@@ -241,7 +275,7 @@ export default function CoachScreen() {
               testID={`coach-plan-switch-${plan.id}`}
               accessibilityLabel={`Coaching for ${plan.goal}`}
               value={coaching.master && on}
-              disabled={!coaching.canChangePlan}
+              disabled={isOffline || !coaching.canChangePlan}
               onValueChange={(next) => coaching.setPlan(plan, next)}
               trackColor={{ true: c.accent }}
             />

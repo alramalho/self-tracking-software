@@ -50,6 +50,8 @@ import {
 import { coachIdentity } from "./coach";
 import { useTranscriptionFeedback } from "@/features/dictation/TranscriptionFeedback";
 import { useAiConsent } from "@/features/ai-consent/AiConsent";
+import { useConnectivity } from "@/features/offline/connectivity";
+import { OfflineBanner } from "@/features/offline/OfflineBanner";
 import {
   ReportSheet,
   personLabel,
@@ -67,6 +69,7 @@ import type {
 
 export function Conversation({ id }: ConversationProps) {
   const c = useColors();
+  const { isOffline } = useConnectivity();
   const insets = useSafeAreaInsets();
   const aiConsent = useAiConsent();
   const transcriptionFeedback = useTranscriptionFeedback();
@@ -583,16 +586,27 @@ export function Conversation({ id }: ConversationProps) {
                   <Copy muted>{label}</Copy>
                 </View>
               )}
+              {isOffline && (
+                <OfflineBanner
+                  message={
+                    coach
+                      ? `${identity.name} is offline · reconnect to chat`
+                      : "Offline · reconnect to send messages"
+                  }
+                />
+              )}
               <Status
                 error={
-                  mutation.error ??
-                  attachmentError ??
-                  (response.data?.status === "error"
-                    ? new Error(
-                        response.data.errorMessage ||
-                          "The coach could not respond. Please try again.",
-                      )
-                    : null)
+                  isOffline
+                    ? null
+                    : mutation.error ??
+                      attachmentError ??
+                      (response.data?.status === "error"
+                        ? new Error(
+                            response.data.errorMessage ||
+                              "The coach could not respond. Please try again.",
+                          )
+                        : null)
                 }
               />
               {editing && (
@@ -708,8 +722,9 @@ export function Conversation({ id }: ConversationProps) {
                     accessibilityLabel={
                       editing ? "Save edited message" : "Send message"
                     }
-                    disabled={!ready || !chat}
+                    disabled={!ready || !chat || isOffline}
                     onPress={async () => {
+                      if (isOffline) return;
                       // Coach replies come from AI providers; messages to people don't.
                       if (coach && !(await aiConsent.ask())) return;
                       mutation.mutate();
@@ -720,12 +735,12 @@ export function Conversation({ id }: ConversationProps) {
                       marginLeft: 6,
                       marginRight: 2,
                       borderRadius: 18,
-                      backgroundColor: ready ? c.text : c.soft,
+                      backgroundColor: ready && !isOffline ? c.text : c.soft,
                       alignItems: "center",
                       justifyContent: "center",
                     }}
                   >
-                    <ArrowUp color={ready ? c.bg : c.muted} size={20} strokeWidth={2.4} />
+                    <ArrowUp color={ready && !isOffline ? c.bg : c.muted} size={20} strokeWidth={2.4} />
                   </Pressable>
                 </View>
               </View>

@@ -1,6 +1,7 @@
 import { useCurrentUser } from "./queries";
 import { useEffect, useRef, useState } from "react";
 import { AppState, Platform } from "react-native";
+import axios from "axios";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { PersistQueryClientProvider } from "@tanstack/react-query-persist-client";
 import { createAsyncStoragePersister } from "@tanstack/query-async-storage-persister";
@@ -12,6 +13,7 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import type { ChildrenProps } from "@/core/types";
+import { ConnectivityProvider } from "@/features/offline/connectivity";
 import { OfflineLogsProvider } from "@/features/offline/provider";
 import { useAppleTransactionUpdates } from "@/features/billing/apple";
 export function DataProvider({ children }: ChildrenProps) {
@@ -25,7 +27,13 @@ function AccountDataProvider({ children, userId }: ChildrenProps & { userId: str
     () =>
       new QueryClient({
         defaultOptions: {
-          queries: { staleTime: 30000, gcTime: Infinity, retry: 1 },
+          queries: {
+            staleTime: 30000,
+            gcTime: Infinity,
+            networkMode: "offlineFirst",
+            retry: (count, error) =>
+              count < 1 && !(axios.isAxiosError(error) && !error.response),
+          },
           mutations: { retry: false },
         },
       }),
@@ -45,7 +53,9 @@ function AccountDataProvider({ children, userId }: ChildrenProps & { userId: str
   }, []);
   if (!userId)
     return (
-      <QueryClientProvider client={client}>{children}</QueryClientProvider>
+      <QueryClientProvider client={client}>
+        <ConnectivityProvider>{children}</ConnectivityProvider>
+      </QueryClientProvider>
     );
   return (
     <PersistQueryClientProvider
@@ -62,6 +72,8 @@ function AccountDataProvider({ children, userId }: ChildrenProps & { userId: str
               "activities",
               "activity-entries",
               "plans",
+              "plan",
+              "follow-through",
               "metrics",
               "metric-entries",
               "timeline",
@@ -69,8 +81,10 @@ function AccountDataProvider({ children, userId }: ChildrenProps & { userId: str
         },
       }}
     >
-      <EntitlementRefresh />
-      <OfflineLogsProvider userId={userId}>{children}</OfflineLogsProvider>
+      <ConnectivityProvider>
+        <EntitlementRefresh />
+        <OfflineLogsProvider userId={userId}>{children}</OfflineLogsProvider>
+      </ConnectivityProvider>
     </PersistQueryClientProvider>
   );
 }

@@ -35,3 +35,13 @@ export interface OfflineLogsContextValue {
   save: (input: OfflineLogInput) => Promise<OfflineLogOutcome>;
   retry: () => Promise<void>;
 }
+
+export interface ConnectivityContextValue {
+  isOffline: boolean;
+  checking: boolean;
+  checkNow: () => Promise<boolean>;
+}
+
+export interface OfflineBannerProps {
+  message?: string;
+}

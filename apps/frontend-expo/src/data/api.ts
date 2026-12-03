@@ -3,7 +3,19 @@ import Constants from "expo-constants";
 import { Platform } from "react-native";
 export const backendUrl: string =
   Constants.expoConfig?.extra?.backendUrl || "http://localhost:3000";
-export const api = axios.create({ baseURL: backendUrl, timeout: 120000 });
+// Keep normal reads snappy on bad mobile connections; long AI/upload requests pass their own timeout.
+export const api = axios.create({ baseURL: backendUrl, timeout: 15000 });
+type NetworkOutcomeListener = (online: boolean) => void;
+const networkListeners = new Set<NetworkOutcomeListener>();
+export function subscribeNetworkOutcome(listener: NetworkOutcomeListener) {
+  networkListeners.add(listener);
+  return () => {
+    networkListeners.delete(listener);
+  };
+}
+function emitNetworkOutcome(online: boolean) {
+  for (const listener of networkListeners) listener(online);
+}
 let tokenProvider: () => Promise<string | null> = async () => null;
 export function setTokenProvider(provider: typeof tokenProvider) {
   tokenProvider = provider;
@@ -15,15 +27,25 @@ let aiConsentRequired = () => {};
 export function setAiConsentRequiredHandler(handler: () => void) {
   aiConsentRequired = handler;
 }
-api.interceptors.response.use(undefined, (error) => {
-  if (
-    axios.isAxiosError(error) &&
-    error.response?.status === 403 &&
-    error.response.data?.code === "AI_CONSENT_REQUIRED"
-  )
-    aiConsentRequired();
-  return Promise.reject(error);
-});
+api.interceptors.response.use(
+  (response) => {
+    emitNetworkOutcome(true);
+    return response;
+  },
+  (error) => {
+    if (axios.isAxiosError(error)) {
+      if (error.response) emitNetworkOutcome(true);
+      else if (error.code !== "ERR_CANCELED") emitNetworkOutcome(false);
+    }
+    if (
+      axios.isAxiosError(error) &&
+      error.response?.status === 403 &&
+      error.response.data?.code === "AI_CONSENT_REQUIRED"
+    )
+      aiConsentRequired();
+    return Promise.reject(error);
+  },
+);
 api.interceptors.request.use(async (config) => {
   // Axios otherwise defaults native FormData POSTs to urlencoded. React Native
   // supplies the multipart boundary when given the correct media type.

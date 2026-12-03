@@ -42,6 +42,7 @@ import { PendingVoiceLogCard } from "@/features/voice-log/PendingVoiceLogCard";
 import { VoiceLogDrawer } from "@/features/voice-log/VoiceLogDrawer";
 import { MilestoneRecap } from "@/features/celebration/MilestoneRecap";
 import { usePendingVoiceLog } from "@/features/voice-log/usePendingVoiceLog";
+import { OfflineBanner } from "@/features/offline/OfflineBanner";
 import { OfflineStatus } from "@/features/offline/OfflineStatus";
 import { Text } from "@/components/typography/Text";
 export default function HomeScreen() {
@@ -242,6 +243,7 @@ export default function HomeScreen() {
           windowSize={7}
           ListHeaderComponent={
             <View style={{ gap: 16, marginBottom: 16 }}>
+              <OfflineBanner />
               <OfflineStatus />
               {timeline.isError && !!timeline.data && (
                 <View testID="cached-timeline-notice" style={{ padding: 12, borderRadius: 12, backgroundColor: c.soft }}>
@@ -292,7 +294,7 @@ export default function HomeScreen() {
                   onPress={() => router.push("/messages")}
                 />
               </View>
-              <Status error={user.error} retry={() => void user.refetch()} />
+              <Status error={!user.data ? user.error : undefined} retry={() => void user.refetch()} />
               <HomeTodo plans={active} entries={entries.data ?? []} />
               <View style={s.row}>
                 <Heading>Friends & circles</Heading>

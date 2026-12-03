@@ -13,6 +13,7 @@ import { ActivityEditor } from "./ActivityEditor";
 import { VoiceLogDrawer } from "@/features/voice-log/VoiceLogDrawer";
 import { VoiceMicButton } from "@/features/voice-log/VoiceMicButton";
 import { usePendingVoiceLog } from "@/features/voice-log/usePendingVoiceLog";
+import { OfflineBanner } from "@/features/offline/OfflineBanner";
 import { OfflineStatus } from "@/features/offline/OfflineStatus";
 export default function LogScreen() {
   const activities = useActivities();
@@ -49,9 +50,10 @@ export default function LogScreen() {
   return (
     <View style={{ flex: 1 }}>
     <Screen onRefresh={refresh} refreshing={refreshing}>
+      <OfflineBanner message="Offline · logs save on this phone and sync later" />
       <Status
         loading={activities.isPending}
-        error={activities.error}
+        error={!activities.data?.length ? activities.error : undefined}
         retry={() => void activities.refetch()}
       />
       <OfflineStatus />

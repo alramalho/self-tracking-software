@@ -6,6 +6,7 @@ import {
   ChevronDown,
   ChevronRight,
   ChevronUp,
+  CloudOff,
   Compass,
   Heart,
   Lightbulb,
@@ -31,14 +32,24 @@ import { CelebrationOverlay } from "@/features/celebration/CelebrationOverlay";
 import { SavedActions } from "@/features/celebration/SavedActions";
 import { celebrationFor, type Celebration } from "@/features/celebration/model";
 import { markMilestoneCelebrated } from "@/features/celebration/milestones";
-import { useCurrentUser, useEntries, usePlans } from "@/data/queries";
+import { useActivities, useCurrentUser, useEntries, usePlans } from "@/data/queries";
 import { isLearningPlan } from "@tsw/prisma/follow-through/coverage";
 import { CoachNote } from "@/features/messages/adaptation/CoachNote";
 import { coachAvatar } from "@/features/coach/avatar";
 import { useAiConsent } from "@/features/ai-consent/AiConsent";
+import { useConnectivity } from "@/features/offline/connectivity";
+import { OfflineBanner } from "@/features/offline/OfflineBanner";
 import { useTranscriptionFeedback } from "@/features/dictation/TranscriptionFeedback";
 import { checkCoverage, commitVoiceLog, markCaughtUp, previewVoiceLog } from "./service";
 import { enrichVoiceLogPreview, weekStanding } from "./model";
+import {
+  activityPills,
+  hasExtractedItems,
+  metricPills,
+  shortDateLabel,
+  summarizeUnresolvedItem,
+} from "./review-model";
+import { ExtractedItemRow, ReviewPill, UnresolvedItemRow } from "./ReviewCards";
 import { clearPendingVoiceLog, writePendingVoiceLog } from "./storage";
 import { useVoiceLogRecorder } from "./useVoiceLogRecorder";
 import { voiceLogActivityKey, voiceLogMetricKey } from "./types";
@@ -61,54 +72,9 @@ function durationLabel(durationMillis: number) {
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
 }
 
-function dateLabel(date: string, time?: string | null) {
-  const value = new Date(`${date}T${time ?? "12:00"}:00`);
-  const formatted = Number.isNaN(value.getTime())
-    ? date
-    : new Intl.DateTimeFormat(undefined, {
-        month: "short",
-        day: "numeric",
-        year: "numeric",
-      }).format(value);
-  return time ? `${formatted} · ${time}` : formatted;
-}
-
-function activityAmount(activity: VoiceLogPreview["activities"][number]) {
-  return activity.estimatedFrom
-    ? `≈ ${activity.quantity} ${activity.measure} (from ${activity.estimatedFrom})`
-    : `${activity.quantity} ${activity.measure}`;
-}
-
 /** The note the server writes when a voice note only logged things ("Logged reading: 21 pages."): the rows say it already. */
 function isLogSummaryNote(note: VoiceLogPreview["note"]) {
   return note.title === "Voice note" && /^Logged /.test(note.text);
-}
-
-function activityDetail(activity: VoiceLogPreview["activities"][number]) {
-  if (activity.detailsOnly) {
-    // Share more: the amount is already saved; the row shows what this note adds to it.
-    const added = [activity.description, activity.difficulty && `Effort: ${activity.difficulty.replaceAll("_", " ")}`]
-      .filter(Boolean)
-      .join(" · ");
-    return `${added || activityAmount(activity)} · added to today's log`;
-  }
-  return [
-    `${activityAmount(activity)} · ${dateLabel(activity.date, activity.time)}`,
-    activity.description,
-    activity.privateNotes ? `Private note: ${activity.privateNotes}` : undefined,
-    activity.difficulty ? `Effort: ${activity.difficulty.replaceAll("_", " ")}` : undefined,
-  ]
-    .filter(Boolean)
-    .join(" · ");
-}
-
-function metricDetail(metric: VoiceLogPreview["metrics"][number]) {
-  return [
-    `Rating ${metric.rating}/5 · ${dateLabel(metric.date)}`,
-    metric.description,
-  ]
-    .filter(Boolean)
-    .join(" · ");
 }
 
 function normalizedText(value: string) {
@@ -260,8 +226,10 @@ export function VoiceLogDrawer({
   saveOnOpen,
 }: VoiceLogDrawerProps) {
   const c = useColors();
+  const { isOffline, checking, checkNow } = useConnectivity();
   const client = useQueryClient();
   const user = useCurrentUser(true);
+  const activities = useActivities();
   const entries = useEntries();
   const aiConsent = useAiConsent();
   const [phase, setPhase] = useState<VoiceLogPhase>(
@@ -466,6 +434,7 @@ export function VoiceLogDrawer({
   }
 
   async function startRecording(kind: VoiceLogRecordingKind = recordingKindRef.current) {
+    if (isOffline) return;
     // Voice notes are transcribed and read by AI providers, so ask first.
     if (!(await aiConsent.ask())) return;
     setError(undefined);
@@ -478,7 +447,7 @@ export function VoiceLogDrawer({
   // Opened from the coach's "Log it" card: save what they already said yes to.
   const startedOnOpen = useRef(false);
   useEffect(() => {
-    if (startedOnOpen.current) return;
+    if (startedOnOpen.current || isOffline) return;
     if (saveOnOpen && initialDraft) {
       startedOnOpen.current = true;
       void commit();
@@ -684,7 +653,36 @@ export function VoiceLogDrawer({
       dismissLabel="Close voice note"
       onClose={close}
     >
-      {phase === "ready" && (
+      {phase === "ready" && isOffline && (
+        <View testID="voice-log-offline" style={{ alignItems: "center", gap: 14, paddingVertical: 12 }}>
+          <View
+            style={{
+              width: 56,
+              height: 56,
+              borderRadius: 28,
+              alignItems: "center",
+              justifyContent: "center",
+              backgroundColor: c.soft,
+            }}
+          >
+            <CloudOff size={26} color={c.muted} strokeWidth={1.8} />
+          </View>
+          <Text style={{ color: c.text, fontSize: 17, fontWeight: "700", textAlign: "center" }}>
+            Voice notes need a connection
+          </Text>
+          <Text style={{ color: c.muted, fontSize: 14, lineHeight: 20, textAlign: "center" }}>
+            Tap any activity card to log offline — it saves on this phone and syncs automatically.
+          </Text>
+          <View style={{ alignSelf: "stretch", gap: 8, marginTop: 4 }}>
+            <Button onPress={onClose}>Log manually instead</Button>
+            <Button secondary busy={checking} onPress={() => void checkNow()}>
+              Try again
+            </Button>
+          </View>
+        </View>
+      )}
+
+      {phase === "ready" && !isOffline && (
         <View testID="voice-log-ready" style={{ alignItems: "center", gap: 14, paddingVertical: 8 }}>
           <RoundButton
             label="Start recording"
@@ -863,6 +861,7 @@ export function VoiceLogDrawer({
             {transcriptionFeedback.banner}
           </View>
 
+          {hasExtractedItems(preview) && (
           <View testID="voice-log-extracted" style={{ gap: 12 }}>
             <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
               <Sparkles size={17} color={c.accent} strokeWidth={1.8} />
@@ -870,37 +869,55 @@ export function VoiceLogDrawer({
                 What I extracted
               </Text>
             </View>
-            <View
-              style={{
-                marginLeft: 8,
-                paddingLeft: 12,
-                borderLeftWidth: 1,
-                borderLeftColor: c.inputBorder,
-                gap: 14,
-              }}
-            >
+            <View style={{ gap: 12 }}>
               {!!preview.activities.length && (
-                <View style={{ gap: 8 }}>
-                  <Text style={{ color: c.muted, fontSize: 13, fontWeight: "600" }}>
-                    Activities
-                  </Text>
-                  <SelectionGroup>
-                    {preview.activities.map((activity) => {
-                      const id = voiceLogActivityKey(activity);
-                      const selected = selectedActivityIDs.has(id);
-                      return (
-                        <ReviewRow
-                          key={id}
-                          title={`${activity.emoji} ${activity.title}`}
-                          detail={activityDetail(activity)}
-                          label={`${selected ? "Remove" : "Include"} ${activity.title}`}
-                          selected={selected}
-                          onPress={() => toggleActivity(id)}
-                        />
-                      );
-                    })}
-                  </SelectionGroup>
-                </View>
+                <SelectionGroup>
+                  {preview.activities.map((activity, index) => {
+                    const id = voiceLogActivityKey(activity);
+                    const selected = selectedActivityIDs.has(id);
+                    const note = [
+                      activity.description,
+                      activity.privateNotes,
+                    ]
+                      .filter(Boolean)
+                      .join(" · ");
+                    return (
+                      <ExtractedItemRow
+                        key={id}
+                        emoji={activity.emoji}
+                        title={activity.title}
+                        pills={activityPills(activity)}
+                        note={note || undefined}
+                        label={`${selected ? "Remove" : "Include"} ${activity.title}`}
+                        selected={selected}
+                        first={index === 0}
+                        onPress={() => toggleActivity(id)}
+                      />
+                    );
+                  })}
+                </SelectionGroup>
+              )}
+
+              {!!preview.metrics.length && (
+                <SelectionGroup>
+                  {preview.metrics.map((metric, index) => {
+                    const id = voiceLogMetricKey(metric);
+                    const selected = selectedMetricIDs.has(id);
+                    return (
+                      <ExtractedItemRow
+                        key={id}
+                        emoji={metric.emoji}
+                        title={metric.title}
+                        pills={metricPills(metric)}
+                        note={metric.description}
+                        label={`${selected ? "Remove" : "Include"} ${metric.title}`}
+                        selected={selected}
+                        first={index === 0}
+                        onPress={() => toggleMetric(id)}
+                      />
+                    );
+                  })}
+                </SelectionGroup>
               )}
 
               {!!preview.alreadyLogged?.length && (
@@ -909,49 +926,34 @@ export function VoiceLogDrawer({
                     Already logged
                   </Text>
                   <SelectionGroup>
-                    {preview.alreadyLogged.map((activity) => (
-                      <ReviewRow
+                    {preview.alreadyLogged.map((activity, index) => (
+                      <ExtractedItemRow
                         key={`${voiceLogActivityKey(activity)}-existing`}
-                        title={`${activity.emoji} ${activity.title}`}
-                        detail={`${activity.existingQuantity} ${activity.measure} already saved · ${dateLabel(activity.date, activity.time)}`}
+                        emoji={activity.emoji}
+                        title={activity.title}
+                        pills={[
+                          {
+                            kind: "neutral",
+                            label: `${activity.existingQuantity} ${activity.measure} saved`,
+                          },
+                          {
+                            kind: "date",
+                            label: shortDateLabel(activity.date, activity.time),
+                          },
+                        ]}
                         label={`${activity.title} already logged`}
                         selected
                         disabled
+                        first={index === 0}
                         onPress={() => {}}
                       />
                     ))}
-                  </SelectionGroup>
-                  <Copy muted>
-                    We left these out so the same session is not counted twice.
-                  </Copy>
-                </View>
-              )}
-
-              {!!preview.metrics.length && (
-                <View style={{ gap: 8 }}>
-                  <Text style={{ color: c.muted, fontSize: 13, fontWeight: "600" }}>
-                    Metrics
-                  </Text>
-                  <SelectionGroup>
-                    {preview.metrics.map((metric) => {
-                      const id = voiceLogMetricKey(metric);
-                      const selected = selectedMetricIDs.has(id);
-                      return (
-                        <ReviewRow
-                          key={id}
-                          title={`${metric.emoji} ${metric.title}`}
-                          detail={metricDetail(metric)}
-                          label={`${selected ? "Remove" : "Include"} ${metric.title}`}
-                          selected={selected}
-                          onPress={() => toggleMetric(id)}
-                        />
-                      );
-                    })}
                   </SelectionGroup>
                 </View>
               )}
             </View>
           </View>
+          )}
 
           {!!preview.planSuggestions?.length && (
             <View
@@ -962,38 +964,53 @@ export function VoiceLogDrawer({
                 borderRadius: 18,
                 backgroundColor: c.accent + "12",
                 borderWidth: 1,
-                borderColor: c.accent + "55",
+                borderColor: c.accent + "45",
               }}
             >
               <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
                 <Lightbulb size={18} color={c.accent} />
-                <Text style={{ color: c.text, fontSize: 16, fontWeight: "600" }}>
-                  This could become a plan
+                <Text style={{ color: c.text, fontSize: 15, fontWeight: "700" }}>
+                  Turn into a plan?
                 </Text>
               </View>
-              <Copy>
-                You mentioned a longer-term intention. It is not logged as a
-                completed activity.
-              </Copy>
               {preview.planSuggestions.slice(0, 1).map((suggestion) => (
-                <View key={`${suggestion.activityId}-${suggestion.text}`} style={{ gap: 8 }}>
-                  <Text style={{ color: c.text, lineHeight: 21 }}>
-                    {suggestion.emoji ? `${suggestion.emoji} ` : ""}
-                    {suggestion.activityTitle}
-                  </Text>
-                  <Text style={{ color: c.muted, fontSize: 13, lineHeight: 19 }}>
+                <View key={`${suggestion.activityId}-${suggestion.text}`} style={{ gap: 10 }}>
+                  <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+                    {!!suggestion.emoji && (
+                      <Text style={{ fontSize: 24 }}>{suggestion.emoji}</Text>
+                    )}
+                    <View style={{ flex: 1, gap: 4 }}>
+                      <Text style={{ color: c.text, fontSize: 15, fontWeight: "600" }}>
+                        {suggestion.activityTitle}
+                      </Text>
+                      {!!(suggestion.frequencyPerWeek || suggestion.durationWeeks) && (
+                        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
+                          {!!suggestion.frequencyPerWeek && (
+                            <ReviewPill
+                              pill={{
+                                kind: "accent",
+                                label: `${suggestion.frequencyPerWeek}× / week`,
+                              }}
+                            />
+                          )}
+                          {!!suggestion.durationWeeks && (
+                            <ReviewPill
+                              pill={{
+                                kind: "date",
+                                label:
+                                  suggestion.durationWeeks % 4 === 0
+                                    ? `${suggestion.durationWeeks / 4} months`
+                                    : `${suggestion.durationWeeks} weeks`,
+                              }}
+                            />
+                          )}
+                        </View>
+                      )}
+                    </View>
+                  </View>
+                  <Text numberOfLines={2} style={{ color: c.muted, fontSize: 13, lineHeight: 19 }}>
                     “{suggestion.text}”
                   </Text>
-                  {!!(suggestion.frequencyPerWeek || suggestion.durationWeeks) && (
-                    <Text style={{ color: c.muted, fontSize: 12 }}>
-                      {suggestion.frequencyPerWeek
-                        ? `${suggestion.frequencyPerWeek} days/week`
-                        : "Routine"}
-                      {suggestion.durationWeeks
-                        ? ` · ${suggestion.durationWeeks % 4 === 0 ? `${suggestion.durationWeeks / 4} months` : `${suggestion.durationWeeks} weeks`}`
-                        : ""}
-                    </Text>
-                  )}
                   <Button secondary onPress={() => createPlan(suggestion)}>
                     Start a plan conversation
                   </Button>
@@ -1002,7 +1019,7 @@ export function VoiceLogDrawer({
                     accessibilityLabel="Ask coach instead"
                     onPress={() => askCoach(suggestion)}
                     style={({ pressed }) => ({
-                      minHeight: 42,
+                      minHeight: 38,
                       flexDirection: "row",
                       alignItems: "center",
                       justifyContent: "center",
@@ -1020,56 +1037,63 @@ export function VoiceLogDrawer({
             </View>
           )}
 
-          {!isLogSummaryNote(preview.note) && (
-          <View testID="voice-log-private-note" style={{ gap: 10 }}>
-            <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-              <LockKeyhole size={17} color={c.muted} strokeWidth={1.8} />
-              <Text style={{ color: c.text, fontSize: 16, fontWeight: "700" }}>
-                Private note
-              </Text>
-            </View>
-            <View
-              style={{
-                gap: 7,
-                padding: 16,
-                borderRadius: 18,
-                backgroundColor: c.card,
-                borderWidth: 1,
-                borderColor: c.inputBorder,
-              }}
-            >
-              {preview.note.title !== "Voice note" && (
-                <Text style={{ color: c.text, fontWeight: "600" }}>
-                  {preview.note.title}
+          {!isLogSummaryNote(preview.note) &&
+            (noteRepeatsTranscript ? (
+              <View
+                testID="voice-log-private-note"
+                style={{
+                  flexDirection: "row",
+                  alignItems: "center",
+                  gap: 10,
+                  paddingHorizontal: 14,
+                  paddingVertical: 12,
+                  borderRadius: 14,
+                  backgroundColor: c.soft,
+                }}
+              >
+                <LockKeyhole size={16} color={c.muted} strokeWidth={1.9} />
+                <Text style={{ flex: 1, color: c.muted, fontSize: 13, fontWeight: "500" }}>
+                  Private note · saved for {coachName}
                 </Text>
-              )}
-              {noteRepeatsTranscript ? (
-                <Text style={{ color: c.muted, lineHeight: 20, fontSize: 13 }}>
-                  The full note above will be kept privately for your coach.
-                </Text>
-              ) : (
-                <Text style={{ color: c.text, lineHeight: 22 }}>
-                  {preview.note.text}
-                </Text>
-              )}
-            </View>
-          </View>
-          )}
+              </View>
+            ) : (
+              <View testID="voice-log-private-note" style={{ gap: 8 }}>
+                <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+                  <LockKeyhole size={16} color={c.muted} strokeWidth={1.8} />
+                  <Text style={{ color: c.text, fontSize: 15, fontWeight: "700" }}>
+                    Private note
+                  </Text>
+                </View>
+                <View
+                  style={{
+                    gap: 6,
+                    padding: 14,
+                    borderRadius: 16,
+                    backgroundColor: c.soft,
+                  }}
+                >
+                  {preview.note.title !== "Voice note" && (
+                    <Text style={{ color: c.text, fontSize: 14, fontWeight: "600" }}>
+                      {preview.note.title}
+                    </Text>
+                  )}
+                  <Text numberOfLines={3} style={{ color: c.muted, fontSize: 14, lineHeight: 20 }}>
+                    {preview.note.text}
+                  </Text>
+                </View>
+              </View>
+            ))}
 
           {!!planMatch && (
             <View testID="voice-log-plan-context" style={{ gap: 8 }}>
               <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
                 <Compass size={16} color={c.accent} />
-                <Text style={{ color: c.text, fontSize: 13, fontWeight: "700" }}>
+                <Text style={{ color: c.text, fontSize: 14, fontWeight: "700" }}>
                   Coach context
                 </Text>
               </View>
-              <Text style={{ color: c.muted, fontSize: 12, lineHeight: 18 }}>
-                This sounds like useful direction for one of your structured plans.
-              </Text>
               <View
                 style={{
-                  gap: 4,
                   borderRadius: 16,
                   backgroundColor: c.accent + "0d",
                   borderWidth: 1,
@@ -1080,7 +1104,7 @@ export function VoiceLogDrawer({
                 <ReviewRow
                   emoji={planMatch.planEmoji || "🧭"}
                   title={planMatch.planGoal}
-                  detail={`Strong match for ${planMatch.activityTitle}. Save this cue with the plan.`}
+                  detail={`Save with ${planMatch.activityTitle}`}
                   label={`Save coach context to ${planMatch.planGoal}`}
                   selected={selectedPlanId === planMatch.planId}
                   onPress={() => setSelectedPlanId(planMatch.planId)}
@@ -1088,17 +1112,13 @@ export function VoiceLogDrawer({
                 <ReviewRow
                   icon={LockKeyhole}
                   title="Keep as a personal note"
-                  detail="Keep it in your general coach context instead."
                   label="Keep coach context as a personal note"
                   selected={selectedPlanId === null}
                   onPress={() => setSelectedPlanId(null)}
                 />
               </View>
-              <Text style={{ color: c.text, fontSize: 14, lineHeight: 20 }}>
+              <Text numberOfLines={2} style={{ color: c.muted, fontSize: 13, lineHeight: 19 }}>
                 “{planMatch.contextText}”
-              </Text>
-              <Text style={{ color: c.muted, fontSize: 12, lineHeight: 18 }}>
-                Nothing changes in the plan until you save this note.
               </Text>
             </View>
           )}
@@ -1107,13 +1127,10 @@ export function VoiceLogDrawer({
             <View testID="voice-log-coach-context" style={{ gap: 8 }}>
               <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
                 <Compass size={16} color={c.accent} />
-                <Text style={{ color: c.text, fontSize: 13, fontWeight: "700" }}>
+                <Text style={{ color: c.text, fontSize: 14, fontWeight: "700" }}>
                   Coach context
                 </Text>
               </View>
-              <Text style={{ color: c.muted, fontSize: 12, lineHeight: 18 }}>
-                Useful direction for what your coach should keep in mind next.
-              </Text>
               <View
                 style={{
                   gap: 8,
@@ -1125,49 +1142,57 @@ export function VoiceLogDrawer({
                 }}
               >
                 {personalCoachContextItems.map((item) => (
-                  <View key={`${item.text}-${item.reason}`} style={{ gap: 3 }}>
-                    <Text style={{ color: c.text, fontSize: 14, lineHeight: 20 }}>
-                      “{item.text}”
-                    </Text>
-                    <Text style={{ color: c.muted, fontSize: 12, lineHeight: 18 }}>
-                      Saved as personal coach context · not logged as a completed activity
-                    </Text>
-                  </View>
+                  <Text
+                    key={`${item.text}-${item.reason}`}
+                    numberOfLines={2}
+                    style={{ color: c.text, fontSize: 14, lineHeight: 20 }}
+                  >
+                    “{item.text}”
+                  </Text>
                 ))}
               </View>
             </View>
           )}
 
           {!!notIncludedItems.length && (
-            <View style={{ gap: 8 }}>
+            <View testID="voice-log-not-included" style={{ gap: 8 }}>
               <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-                <AlertCircle size={16} color={c.muted} />
+                <AlertCircle size={15} color={c.muted} />
                 <Text style={{ color: c.muted, fontSize: 13, fontWeight: "600" }}>
                   Not included
                 </Text>
+                <View
+                  style={{
+                    paddingHorizontal: 7,
+                    paddingVertical: 2,
+                    borderRadius: 999,
+                    backgroundColor: c.soft,
+                  }}
+                >
+                  <Text style={{ color: c.muted, fontSize: 11, fontWeight: "600" }}>
+                    {notIncludedItems.length}
+                  </Text>
+                </View>
               </View>
-              <Copy muted>
-                We left these out because they were not clear enough to log.
-              </Copy>
-              <View style={{ gap: 8 }}>
-                {notIncludedItems.map((item) => (
-                  <View key={`${item.text}-${item.reason}`} style={{ gap: 2 }}>
-                    <Text style={{ color: c.text, fontSize: 14 }}>“{item.text}”</Text>
-                    <Text style={{ color: c.muted, fontSize: 12, lineHeight: 18 }}>
-                      {item.reason}
-                    </Text>
-                  </View>
+              <SelectionGroup>
+                {notIncludedItems.map((item, index) => (
+                  <UnresolvedItemRow
+                    key={`${item.text}-${item.reason}`}
+                    summary={summarizeUnresolvedItem(item, activities.data ?? [])}
+                    first={index === 0}
+                  />
                 ))}
-              </View>
+              </SelectionGroup>
             </View>
           )}
 
+          <OfflineBanner message="Offline · reconnect to save or change this voice note" />
           <Status error={error} />
           <View style={{ gap: 8 }}>
-            <Button busy={isCommitting} onPress={() => void commit()}>
+            <Button busy={isCommitting} disabled={isOffline} onPress={() => void commit()}>
               Save voice note
             </Button>
-            <Button secondary disabled={busy} onPress={makeChanges}>
+            <Button secondary disabled={busy || isOffline} onPress={makeChanges}>
               Make changes
             </Button>
             <View

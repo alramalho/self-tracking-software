@@ -13,6 +13,7 @@ import { router, useLocalSearchParams } from "expo-router";
 import { planWeekStatus } from "@tsw/prisma/follow-through/pace";
 import { Copy, Screen, Status, useColors } from "@/components/ui";
 import { useCurrentUser, usePlans, useEntries } from "@/data/queries";
+import { OfflineBanner } from "@/features/offline/OfflineBanner";
 import { PlanCard } from "./PlanCard";
 export default function PlansScreen() {
   const plans = usePlans();
@@ -80,9 +81,10 @@ export default function PlansScreen() {
       onRefresh={refresh}
       refreshing={refreshing}
     >
+      <OfflineBanner />
       <Status
         loading={plans.isPending}
-        error={plans.error}
+        error={!plans.data?.length ? plans.error : undefined}
         retry={() => void plans.refetch()}
       />
       <>

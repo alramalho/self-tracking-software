@@ -17,6 +17,8 @@ import { dismissPlanNotifications } from "@/native/notifications/dismiss";
 import { VoiceLogDrawer } from "@/features/voice-log/VoiceLogDrawer";
 import { voiceLogActivityKey } from "@/features/voice-log/types";
 import { usePlan } from "@/data/queries";
+import { useConnectivity } from "@/features/offline/connectivity";
+import { OfflineBanner } from "@/features/offline/OfflineBanner";
 import { dayLabel, endQuiet, nextTurn, openingQuestion, pausePlan, todayKey } from "./service";
 import { OfferCard } from "./OfferCard";
 import type { PauseOffer, TalkAnswered, TalkToCoachProps, TalkTurn } from "./types";
@@ -30,6 +32,7 @@ const SCREENS = 3;
  */
 export function TalkToCoach({ planId, reason, missed }: TalkToCoachProps) {
   const c = useColors();
+  const { isOffline } = useConnectivity();
   const client = useQueryClient();
   const personality = useCurrentUser().data?.coachPersonality;
   const coach = coachIdentity(personality);
@@ -121,10 +124,10 @@ export function TalkToCoach({ planId, reason, missed }: TalkToCoachProps) {
           </>
         ) : (
           <>
-            <OnboardingButton label="Send" busy={ask.isPending} disabled={!answer.trim()} onPress={send} />
+            <OnboardingButton label="Send" busy={ask.isPending} disabled={!answer.trim() || isOffline} onPress={send} />
             <Pressable
               accessibilityRole="button"
-              disabled={busy}
+              disabled={busy || isOffline}
               onPress={() => ask.mutate({ text: "", notSure: true })}
               style={{ alignItems: "center", paddingVertical: 6 }}
             >
@@ -172,7 +175,10 @@ export function TalkToCoach({ planId, reason, missed }: TalkToCoachProps) {
             style={{ minHeight: 120, borderRadius: 16, borderWidth: 1, borderColor: c.inputBorder, backgroundColor: c.card, padding: 18, fontSize: 17, lineHeight: 24, color: c.text }}
           />
         )}
-        <Status error={ask.error ?? undo.error ?? pause.error} />
+        {isOffline && (
+          <OfflineBanner message={`${coach.name} is offline · reconnect to continue`} />
+        )}
+        <Status error={isOffline ? undefined : ask.error ?? undo.error ?? pause.error} />
         {ask.isError && !turn && (
           <Pressable accessibilityRole="button" onPress={() => ask.mutate({ text: "", notSure: false })} style={{ paddingVertical: 6 }}>
             <Text style={{ color: c.accent, fontSize: 15, fontWeight: "600" }}>Try again</Text>

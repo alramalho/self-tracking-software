@@ -1,9 +1,10 @@
-import { Mic } from "lucide-react-native";
+import { CloudOff, Mic } from "lucide-react-native";
 import { Image, Pressable, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useColors } from "@/components/ui";
 import { useCurrentUser } from "@/data/queries";
 import { coachIdentity } from "@/features/messages/coach";
+import { useConnectivity } from "@/features/offline/connectivity";
 import type { VoiceMicButtonProps } from "./types";
 
 // Inside native tabs the bottom inset covers the tab bar, but the iOS glass tab bar also takes the
@@ -18,7 +19,9 @@ const GAP = 48;
 export function VoiceMicButton({ pending, onPress }: VoiceMicButtonProps) {
   const c = useColors();
   const insets = useSafeAreaInsets();
+  const { isOffline } = useConnectivity();
   const coach = coachIdentity(useCurrentUser().data?.coachPersonality);
+  const offlineLocked = isOffline && !pending;
   return (
     <View
       pointerEvents="box-none"
@@ -26,7 +29,13 @@ export function VoiceMicButton({ pending, onPress }: VoiceMicButtonProps) {
     >
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={pending ? "Review voice note" : `Talk to ${coach.name}, your coach`}
+        accessibilityLabel={
+          pending
+            ? "Review voice note"
+            : offlineLocked
+              ? `Voice notes offline. ${coach.name} needs a connection.`
+              : `Talk to ${coach.name}, your coach`
+        }
         testID="voice-mic"
         onPress={onPress}
         style={({ pressed }) => ({
@@ -35,16 +44,20 @@ export function VoiceMicButton({ pending, onPress }: VoiceMicButtonProps) {
           borderRadius: 32,
           alignItems: "center",
           justifyContent: "center",
-          backgroundColor: c.accent,
+          backgroundColor: offlineLocked ? c.soft : c.accent,
           shadowColor: "#000",
-          shadowOpacity: 0.25,
+          shadowOpacity: offlineLocked ? 0.12 : 0.25,
           shadowRadius: 12,
           shadowOffset: { width: 0, height: 4 },
           elevation: 6,
           transform: [{ scale: pressed ? 0.94 : 1 }],
         })}
       >
-        <Mic size={28} color="white" strokeWidth={2.2} />
+        {offlineLocked ? (
+          <CloudOff size={26} color={c.muted} strokeWidth={2} />
+        ) : (
+          <Mic size={28} color="white" strokeWidth={2.2} />
+        )}
         <View
           testID="voice-mic-coach"
           style={{

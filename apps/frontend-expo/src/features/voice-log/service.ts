@@ -51,7 +51,7 @@ export async function previewVoiceLog(
   }
 
   return reportingFailures("voice_note_failed", async () =>
-    (await api.post<VoiceLogPreview>("/voice-logs/preview", form)).data,
+    (await api.post<VoiceLogPreview>("/voice-logs/preview", form, { timeout: 120000 })).data,
   );
 }
 
@@ -59,7 +59,7 @@ export async function commitVoiceLog(
   payload: VoiceLogCommitRequest,
 ): Promise<VoiceLogCommitResponse> {
   return reportingFailures("voice_note_failed", async () =>
-    (await api.post<VoiceLogCommitResponse>("/voice-logs/commit", payload)).data,
+    (await api.post<VoiceLogCommitResponse>("/voice-logs/commit", payload, { timeout: 60000 })).data,
   );
 }
 

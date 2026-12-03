@@ -8,12 +8,14 @@ import { logActivity, uploadActivityPhotos, validateLogActivity } from "@/featur
 import type { ChildrenProps } from "@/core/types";
 import { OfflineLogQueue } from "./queue";
 import { readQueue, removeStagedPhotos, stagePhotos, writeQueue } from "./storage";
+import { useConnectivity } from "./connectivity";
 import type { OfflineLogsContextValue, QueuedLog } from "./types";
 
 const Context = createContext<OfflineLogsContextValue | null>(null);
 
 export function OfflineLogsProvider({ children, userId }: ChildrenProps & { userId: string }) {
   const client = useQueryClient();
+  const { isOffline } = useConnectivity();
   const [logs, setLogs] = useState<QueuedLog[]>([]);
   const [ready, setReady] = useState(false);
   const [storageError, setStorageError] = useState<string>();
@@ -75,6 +77,10 @@ export function OfflineLogsProvider({ children, userId }: ChildrenProps & { user
     });
     return () => { mounted = false; clearInterval(timer); appState.remove(); queue.close(); };
   }, [queue]);
+
+  useEffect(() => {
+    if (!isOffline) sync();
+  }, [isOffline]);
 
   const value: OfflineLogsContextValue = {
     logs,

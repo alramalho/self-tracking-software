@@ -215,3 +215,53 @@ export interface VoiceLogRoundButtonProps {
   onPress: () => void;
   children: ReactNode;
 }
+
+export type VoiceLogReviewPillKind =
+  | "accent"
+  | "neutral"
+  | "duration"
+  | "unclear"
+  | "date"
+  | "match"
+  | "detail";
+
+export interface VoiceLogReviewPill {
+  kind: VoiceLogReviewPillKind;
+  label: string;
+}
+
+export interface UnresolvedSummary {
+  emoji?: string;
+  title: string;
+  when?: string;
+  reasons: VoiceLogReviewPill[];
+  quote: string;
+  detail: string;
+}
+
+export interface VoiceLogActivitySummarySource {
+  title: string;
+  emoji?: string | null;
+  measure?: string | null;
+}
+
+export interface ReviewPillProps {
+  pill: VoiceLogReviewPill;
+}
+
+export interface ExtractedItemRowProps {
+  emoji: string;
+  title: string;
+  pills: VoiceLogReviewPill[];
+  note?: string | null;
+  label: string;
+  selected: boolean;
+  disabled?: boolean;
+  first?: boolean;
+  onPress: () => void;
+}
+
+export interface UnresolvedItemRowProps {
+  summary: UnresolvedSummary;
+  first?: boolean;
+}
