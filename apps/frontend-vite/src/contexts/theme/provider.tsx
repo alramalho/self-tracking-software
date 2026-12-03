@@ -80,7 +80,7 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({
 
   // Get the effective theme color (either user's choice or resolved random color)
   const effectiveTheme = useMemo<BaseLoweredThemeColor>(() => {
-    if (!currentUser) return "blue";
+    if (!currentUser) return "amber";
 
     if (currentUser?.themeBaseColor?.toLowerCase() !== "random")
       return userTheme as BaseLoweredThemeColor;

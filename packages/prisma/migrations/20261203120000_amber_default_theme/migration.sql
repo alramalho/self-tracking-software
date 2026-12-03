@@ -1,0 +1,1 @@
+ALTER TABLE "users" ALTER COLUMN "themeBaseColor" SET DEFAULT 'AMBER';

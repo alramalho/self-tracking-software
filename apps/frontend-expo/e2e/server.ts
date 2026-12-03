@@ -141,7 +141,7 @@ function seed() {
     bio: "Making a little progress every day.",
     planType: "PLUS",
     themeMode: "LIGHT",
-    themeBaseColor: "BLUE",
+    themeBaseColor: "AMBER",
     onboardingCompletedAt: old.toISOString(),
     // AI features allowed, so flows and screenshots skip the consent sheet.
     aiConsentGrantedAt: old.toISOString(),

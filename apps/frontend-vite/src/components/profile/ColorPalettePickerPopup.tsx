@@ -16,6 +16,10 @@ interface ColorPalette {
 
 const colorPalettes: ColorPalette[] = [
   {
+    name: "Amber",
+    color: "amber" as ThemeColor,
+  },
+  {
     name: "Blue",
     color: "blue" as ThemeColor,
   },
@@ -34,10 +38,6 @@ const colorPalettes: ColorPalette[] = [
   {
     name: "Rose",
     color: "rose" as ThemeColor,
-  },
-  {
-    name: "Amber",
-    color: "amber" as ThemeColor,
   },
   {
     name: "Random",
@@ -67,7 +67,7 @@ export default function ColorPalettePickerPopup() {
         {colorPalettes.map((palette) => {
           const isLocked =
             userPaidPlanType === "FREE" &&
-            (palette.color === "random" || palette.color !== "blue");
+            palette.color !== "amber" && palette.color !== "blue";
           return (
             <SettingsRow
               key={palette.name}

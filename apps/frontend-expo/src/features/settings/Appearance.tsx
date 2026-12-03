@@ -6,12 +6,12 @@ import { SettingsRow } from "./SettingsRow";
 import type { AppearanceProps } from "./types";
 
 const palettes = [
+  { name: "Amber", colors: ["#f59e0b", "#fbbf24", "#fcd34d"] },
   { name: "Blue", colors: ["#3b82f6", "#60a5fa", "#93c5fd"] },
   { name: "Slate", colors: ["#64748b", "#94a3b8", "#cbd5e1"] },
   { name: "Violet", colors: ["#8b5cf6", "#a78bfa", "#c4b5fd"] },
   { name: "Emerald", colors: ["#10b981", "#34d399", "#6ee7b7"] },
   { name: "Rose", colors: ["#f43f5e", "#fb7185", "#fda4af"] },
-  { name: "Amber", colors: ["#f59e0b", "#fbbf24", "#fcd34d"] },
   { name: "Random", colors: [] },
 ];
 const modes = [

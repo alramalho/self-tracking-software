@@ -45,7 +45,7 @@ model User {
   iosDeviceTokenUpdatedAt   DateTime?
 
   unactivatedEmailSentAt          DateTime?
-  themeBaseColor                  ThemeColor     @default(BLUE)
+  themeBaseColor                  ThemeColor     @default(AMBER)
   themeMode                       ThemeMode      @default(LIGHT)
   recommendationsOutdated         Boolean        @default(false)
   recommendationsLastCalculatedAt DateTime?

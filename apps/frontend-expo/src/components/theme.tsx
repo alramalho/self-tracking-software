@@ -9,12 +9,12 @@ import { Appearance, Platform, useColorScheme } from "react-native";
 import { useCurrentUser } from "@/data/queries";
 import { useSession } from "@/auth/provider";
 import type { ChildrenProps } from "@/core/types";
-const ThemeContext = createContext({ mode: "dark", base: "blue" });
+const ThemeContext = createContext({ mode: "dark", base: "amber" });
 export function ThemeProvider({ children }: ChildrenProps) {
   const session = useSession();
   const user = useCurrentUser(session.isSignedIn);
-  const [randomBase, setRandomBase] = useState("blue");
-  const base = user.data?.themeBaseColor?.toLowerCase() ?? "blue";
+  const [randomBase, setRandomBase] = useState("amber");
+  const base = user.data?.themeBaseColor?.toLowerCase() ?? "amber";
   useEffect(() => {
     if (base !== "random" || !session.userId) return;
     let active = true;
