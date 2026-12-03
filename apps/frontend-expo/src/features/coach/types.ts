@@ -40,6 +40,8 @@ export interface CoachItemDrawerProps {
   onClose: () => void;
   /** The daily check-in opens the metric logger. */
   onCheckIn?: () => void;
+  /** Hide the "Open plan" action when already viewing that plan. */
+  hideOpenPlan?: boolean;
 }
 
 export interface CoachRowProps {

@@ -1,7 +1,7 @@
 import { progressCircles, streakProgress } from "./streak-progress";
 import { useEffect, useRef, useState } from "react";
 import { Animated, Platform, View, useWindowDimensions } from "react-native";
-import { CircleX, Flame, Rocket, Sprout, TriangleAlert } from "lucide-react-native";
+import { CircleX, Rocket, Sprout, TriangleAlert } from "lucide-react-native";
 import { isSameWeek } from "date-fns";
 import { useIsFocused } from "expo-router";
 import { planWeekStatus } from "@tsw/prisma/follow-through/pace";
@@ -16,6 +16,7 @@ function SteppedProgress({
   max,
   color,
   icon: Icon,
+  iconEmoji,
   iconColor,
   label,
 }: SteppedProgressProps) {
@@ -133,10 +134,16 @@ function SteppedProgress({
             ),
           )}
         </Animated.View>
-        <Icon
-          size={19}
-          color={iconColor ?? (label === "Weekly progress" ? "#fb923c" : color)}
-        />
+        {iconEmoji ? (
+          <View style={{ width: 20, alignItems: "center", justifyContent: "center" }}>
+            <Text style={{ fontSize: 18, lineHeight: 20 }}>{iconEmoji}</Text>
+          </View>
+        ) : Icon ? (
+          <Icon
+            size={19}
+            color={iconColor ?? (label === "Weekly progress" ? "#fb923c" : color)}
+          />
+        ) : null}
       </View>
     </Reveal>
   );
@@ -175,7 +182,8 @@ export function PlanProgressStrip({ plan, entries }: PlanProgressStripProps) {
     },
     entries: weekEntries,
   }).status;
-  const weekIcon = weekStatus === "off_track" ? CircleX : weekStatus === "at_risk" ? TriangleAlert : Flame;
+  const weekIcon = weekStatus === "off_track" ? CircleX : weekStatus === "at_risk" ? TriangleAlert : undefined;
+  const weekIconEmoji = weekStatus === "off_track" || weekStatus === "at_risk" ? undefined : "🔥";
   const weekIconColor =
     weekStatus === "off_track" ? "#ef4444" : weekStatus === "at_risk" ? "#f59e0b" : "#fb923c";
   return (
@@ -189,6 +197,7 @@ export function PlanProgressStrip({ plan, entries }: PlanProgressStripProps) {
         max={max}
         color="#22c55e"
         icon={weekIcon}
+        iconEmoji={weekIconEmoji}
         iconColor={weekIconColor}
       />
       <SteppedProgress

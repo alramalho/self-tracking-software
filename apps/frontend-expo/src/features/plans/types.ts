@@ -98,7 +98,8 @@ export interface SteppedProgressProps {
   value: number;
   max: number;
   color: string;
-  icon: import("lucide-react-native").LucideIcon;
+  icon?: import("lucide-react-native").LucideIcon;
+  iconEmoji?: string;
   iconColor?: string;
   label: string;
 }

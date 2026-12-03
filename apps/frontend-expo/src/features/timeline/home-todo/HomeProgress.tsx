@@ -1,6 +1,6 @@
 import { Pressable, View } from "react-native";
 import { router } from "expo-router";
-import { CircleX, Flame, Rocket, Sprout, TriangleAlert } from "lucide-react-native";
+import { CircleX, Rocket, Sprout, TriangleAlert } from "lucide-react-native";
 import { Text } from "@/components/typography/Text";
 import { useColors } from "@/components/ui";
 import { progressCircles } from "@/features/plans/streak-progress";
@@ -39,8 +39,6 @@ export function HomeProgress({ rows }: HomeProgressProps) {
         const lifestyle = row.streak.stage === "Lifestyle";
         const StreakIcon = lifestyle ? Rocket : Sprout;
         const weekStatus = row.week.status;
-        const WeekIcon = weekStatus === "off_track" ? CircleX : weekStatus === "at_risk" ? TriangleAlert : Flame;
-        const weekIconColor = weekStatus === "off_track" ? OFF_TRACK : weekStatus === "at_risk" ? AT_RISK : "#fb923c";
         const statusNote =
           weekStatus === "off_track" ? ", off track this week" : weekStatus === "at_risk" ? ", at risk this week" : "";
         return (
@@ -60,8 +58,17 @@ export function HomeProgress({ rows }: HomeProgressProps) {
           >
             <Text style={{ width: 22, textAlign: "center", fontSize: 15, lineHeight: 20 }}>{row.emoji}</Text>
             <Steps value={row.week.done} target={row.week.target} color={WEEK} label="This week" />
-            <View testID={`home-progress-status-${row.planId}-${weekStatus}`}>
-              <WeekIcon size={14} color={weekIconColor} />
+            <View
+              testID={`home-progress-status-${row.planId}-${weekStatus}`}
+              style={{ width: 16, alignItems: "center", justifyContent: "center" }}
+            >
+              {weekStatus === "off_track" ? (
+                <CircleX size={14} color={OFF_TRACK} />
+              ) : weekStatus === "at_risk" ? (
+                <TriangleAlert size={14} color={AT_RISK} />
+              ) : (
+                <Text style={{ fontSize: 13, lineHeight: 16 }}>🔥</Text>
+              )}
             </View>
             <View style={{ width: 4 }} />
             <Steps

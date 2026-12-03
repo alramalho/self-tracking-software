@@ -5,10 +5,15 @@ import { Reveal } from "@/components/reveal/Reveal";
 import { useState } from "react";
 import { Image, Pressable, View } from "react-native";
 import { Text } from "@/components/typography/Text";
-import { Medal, Pencil, Settings2, Sprout } from "lucide-react-native";
+import { ChevronRight, Medal, Pencil, Settings2, Sprout } from "lucide-react-native";
 import Svg, { Defs, LinearGradient, Stop, Rect } from "react-native-svg";
 import { router } from "expo-router";
+import { alertItem, planBannerAlert } from "@tsw/prisma/follow-through/coach-inbox";
 import { Heading, IconButton, useColors, Copy, Panel, s } from "@/components/ui";
+import { useCurrentUser } from "@/data/queries";
+import { coachAvatar } from "@/features/coach/avatar";
+import { CoachItemDrawer } from "@/features/coach/inbox/CoachItemDrawer";
+import type { CoachItem } from "@/features/coach/types";
 import type { Activity, ActivityEntry, Plan } from "@/core/types";
 import { dateLabel } from "@/core/dates";
 import { Heatmap } from "./Heatmap";
@@ -36,9 +41,12 @@ export function PlanCard({
   detail = false,
 }: Props) {
   const c = useColors();
+  const user = useCurrentUser().data;
   const [editing, setEditing] = useState<ActivityEntry>();
   const [editingActivity, setEditingActivity] = useState<Activity>();
   const [settings, setSettings] = useState(false);
+  const [coachOpen, setCoachOpen] = useState(false);
+  const bannerAlert = detail && own ? planBannerAlert({ plan, entries }) : null;
   const achievedColor = plan.progress?.lifestyleAchievement?.isAchieved
     ? "#f59e0b"
     : plan.progress?.habitAchievement?.isAchieved
@@ -152,6 +160,41 @@ export function PlanCard({
           />
         )}
       </Reveal>
+      {detail && bannerAlert && (
+        <Pressable
+          testID={`plan-coach-banner-${bannerAlert.status}`}
+          accessibilityRole="button"
+          accessibilityLabel={
+            bannerAlert.status === "at_risk"
+              ? `Cutting it close, ${bannerAlert.needed} left and ${bannerAlert.daysLeft} days to go. Tap to log, adjust, or pause`
+              : `This week didn't work out. Tap to adjust target or pause`
+          }
+          onPress={() => setCoachOpen(true)}
+          style={({ pressed }) => ({
+            flexDirection: "row",
+            alignItems: "center",
+            gap: 10,
+            paddingHorizontal: 14,
+            paddingVertical: 11,
+            borderRadius: 16,
+            backgroundColor: c.soft,
+            opacity: pressed ? 0.65 : 1,
+          })}
+        >
+          <Image source={coachAvatar(user?.coachPersonality === "STRATEGIST")} style={{ width: 28, height: 28 }} />
+          <View style={{ flex: 1, minWidth: 0, gap: 1 }}>
+            <Text numberOfLines={1} style={{ color: c.text, fontSize: 14, fontWeight: "600" }}>
+              {bannerAlert.status === "at_risk"
+                ? `Cutting it close · ${bannerAlert.needed} left, ${bannerAlert.daysLeft}d to go`
+                : `This week didn't work out · ${bannerAlert.doneDays ?? 0} of ${bannerAlert.target ?? 0}`}
+            </Text>
+            <Text numberOfLines={1} style={{ color: c.muted, fontSize: 12 }}>
+              {bannerAlert.status === "at_risk" ? "Tap to log, adjust, or pause" : "Tap to adjust target or pause"}
+            </Text>
+          </View>
+          <ChevronRight size={16} color={c.muted} />
+        </Pressable>
+      )}
       {detail && <PlanProgressStrip plan={plan} entries={entries} />}
       {detail && (
         <Reveal id={`plan-weeks-${plan.id}`} delay={100}>
@@ -197,6 +240,13 @@ export function PlanCard({
         <ActivityEditor activity={editingActivity} onClose={() => setEditingActivity(undefined)} />
       )}
       {own && detail && <PlanDrawer plan={plan} visible={settings} onClose={() => setSettings(false)} />}
+      {own && detail && bannerAlert && (
+        <CoachItemDrawer
+          item={coachOpen ? (alertItem(bannerAlert) as unknown as CoachItem) : undefined}
+          onClose={() => setCoachOpen(false)}
+          hideOpenPlan
+        />
+      )}
     </Panel>
   );
 }

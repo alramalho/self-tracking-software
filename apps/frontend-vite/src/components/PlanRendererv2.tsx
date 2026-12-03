@@ -1,8 +1,13 @@
 import { useState } from "react";
 import { format, isSameWeek } from "date-fns";
-import { CircleX, Flame, Medal, Rocket, Settings2, Sprout, TriangleAlert } from "lucide-react";
+import { ChevronRight, CircleX, Medal, Rocket, Settings2, Sprout, TriangleAlert } from "lucide-react";
 import { planWeekStatus } from "@tsw/prisma/follow-through/pace";
+import { alertItem, planBannerAlert } from "@tsw/prisma/follow-through/coach-inbox";
 import { useActivities } from "@/contexts/activities/useActivities";
+import { useCurrentUser } from "@/contexts/users";
+import { coachFace } from "./coach/face";
+import { CoachItemDrawer } from "./coach/CoachItemDrawer";
+import type { CoachItem } from "./coach/types";
 import PlanActivityEntriesRenderer from "./PlanActivityEntriesRenderer";
 import { CirclePlanSection } from "./circles/CirclePlanSection";
 import { SteppedBarProgress } from "./SteppedBarProgress";
@@ -43,7 +48,7 @@ const PlanProgressStrip = ({ plan }: PlanProgressStripProps) => {
     ) : weekStatus === "at_risk" ? (
       <TriangleAlert size={19} className="text-amber-500" />
     ) : (
-      <Flame size={19} className="text-orange-400" />
+      <span className="inline-flex w-5 items-center justify-center text-[18px] leading-none">🔥</span>
     );
   const streak = plan.progress.achievement.streak ?? 0;
   const habitAchieved = plan.progress.habitAchievement?.isAchieved || streak >= 4;
@@ -89,8 +94,12 @@ const pausedLabel = (history?: { until?: string }[] | null) => {
 
 export function PlanRendererv2({ selectedPlan }: PlanRendererv2Props) {
   const { activities, activityEntries } = useActivities();
+  const { currentUser } = useCurrentUser();
   const [settings, setSettings] = useState(false);
+  const [coachOpen, setCoachOpen] = useState(false);
   const plan = selectedPlan;
+  const face = coachFace(currentUser?.coachPersonality);
+  const bannerAlert = planBannerAlert({ plan, entries: activityEntries ?? [] });
   const lifestyle = plan.progress?.lifestyleAchievement?.isAchieved;
   const habit = plan.progress?.habitAchievement?.isAchieved;
   const cadence = [
@@ -143,6 +152,28 @@ export function PlanRendererv2({ selectedPlan }: PlanRendererv2Props) {
         </button>
       </div>
 
+      {bannerAlert && (
+        <button
+          type="button"
+          data-testid={`plan-coach-banner-${bannerAlert.status}`}
+          onClick={() => setCoachOpen(true)}
+          className="flex w-full items-center gap-2.5 rounded-2xl bg-muted/60 px-3.5 py-2.5 text-left transition-opacity hover:opacity-80"
+        >
+          <img src={face} alt="" className="h-7 w-7 shrink-0" />
+          <span className="min-w-0 flex-1">
+            <span className="block truncate text-sm font-semibold text-foreground">
+              {bannerAlert.status === "at_risk"
+                ? `Cutting it close · ${bannerAlert.needed} left, ${bannerAlert.daysLeft}d to go`
+                : `This week didn't work out · ${bannerAlert.doneDays ?? 0} of ${bannerAlert.target ?? 0}`}
+            </span>
+            <span className="block truncate text-xs text-muted-foreground">
+              {bannerAlert.status === "at_risk" ? "Tap to log, adjust, or pause" : "Tap to adjust target or pause"}
+            </span>
+          </span>
+          <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" />
+        </button>
+      )}
+
       <PlanProgressStrip plan={plan} />
 
       <PlanWeeks plan={plan} entries={activityEntries} />
@@ -157,6 +188,13 @@ export function PlanRendererv2({ selectedPlan }: PlanRendererv2Props) {
       <CirclePlanSection planId={plan.id} />
 
       <PlanDrawer plan={plan} open={settings} onClose={() => setSettings(false)} />
+      {bannerAlert && (
+        <CoachItemDrawer
+          item={coachOpen ? (alertItem(bannerAlert) as unknown as CoachItem) : undefined}
+          onClose={() => setCoachOpen(false)}
+          hideOpenPlan
+        />
+      )}
     </div>
   );
 }

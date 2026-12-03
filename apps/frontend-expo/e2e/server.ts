@@ -465,6 +465,35 @@ const server = http.createServer(async (req, res) => {
     state.plans[0].timesPerWeek = atRiskTarget;
     state.plans[0].progress = makeProgress(atRiskTarget, 3) as any;
     state.plans[1].goal = "Meditate";
+    if (body.allOnTrack) {
+      // Every plan comfortably on pace (1x/wk, logged today) so Coach tab shows the animated 🔥 row.
+      const loggedToday = new Date(today.getTime() - 3600000).toISOString();
+      state.plans = [
+        { ...state.plans[0], timesPerWeek: 3, progress: makeProgress(3, 5) },
+        { ...state.plans[1], timesPerWeek: 3, progress: makeProgress(3, 4) },
+      ] as any;
+      state.entries = [
+        { ...state.entries[0], id: "e-run-today", activityId: "run", datetime: loggedToday, createdAt: loggedToday, quantity: 5, description: "Morning 5k", reactions: [] },
+        { ...state.entries[0], id: "e-med-today", activityId: "meditate", datetime: loggedToday, createdAt: loggedToday, quantity: 15, description: "Morning sit", reactions: [] },
+      ] as any;
+      followThroughFixture(
+        "/__coaching-monitoring",
+        "POST",
+        {
+          clearChecks: true,
+          supports: {
+            "p-run": supportForPlan("p-run"),
+            "p-calm": supportForPlan("p-calm"),
+          },
+          monitoring: { requests: [], reviewed: {}, pausedPlanIds: [], inactivityNotices: [] },
+        },
+        state,
+      );
+      state.plans[0].goal = "Run";
+      state.plans[0].timesPerWeek = 3;
+      state.plans[0].progress = makeProgress(3, 5) as any;
+      state.plans[1].goal = "Meditate";
+    }
     send({ ok: true });
     return;
   }

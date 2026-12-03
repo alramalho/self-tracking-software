@@ -21,7 +21,7 @@ import { canContinue, openPlanContinue, prefetchContinuation } from "../continue
 import type { CoachChatOpening, CoachItem, CoachItemDrawerProps } from "../types";
 
 /** One coach item, opened: a centered title and one fact, the answers as options, one main button. */
-export function CoachItemDrawer({ item, onClose, onCheckIn }: CoachItemDrawerProps) {
+export function CoachItemDrawer({ item, onClose, onCheckIn, hideOpenPlan }: CoachItemDrawerProps) {
   const c = useColors();
   const client = useQueryClient();
   const user = useCurrentUser().data;
@@ -126,8 +126,14 @@ export function CoachItemDrawer({ item, onClose, onCheckIn }: CoachItemDrawerPro
                 onPress={() => logPlan(plan.activities.length === 1 ? activity?.id : undefined)}
               />
               <DrawerOptions
-                label="Not working right now?"
+                label="Want to change something?"
                 options={[
+                  {
+                    testID: "coach-at-risk-adjust",
+                    label: `Adjust with ${coach.name}`,
+                    disabled: busy,
+                    onPress: () => void talkAbout(plan.id, "talk", false),
+                  },
                   {
                     testID: "coach-at-risk-pause",
                     label: "Pause this plan",
@@ -141,7 +147,45 @@ export function CoachItemDrawer({ item, onClose, onCheckIn }: CoachItemDrawerPro
                     disabled: busy,
                     onPress: () => post.mutate({ path: `/plans/${encodeURIComponent(plan.id)}/archive`, body: {} }),
                   },
-                  { label: "Open plan", onPress: () => openPlan(plan.id) },
+                  ...(hideOpenPlan ? [] : [{ label: "Open plan", onPress: () => openPlan(plan.id) }]),
+                ]}
+              />
+            </>
+          );
+        }
+        if (alert.status === "off_track") {
+          return (
+            <>
+              <DrawerHeader emoji={activity?.emoji ?? plan.emoji} title={it.title} subtitle={alertFact(alert)} />
+              {coachNote("This week's target is out of reach — still worth logging what you can, or we can dial the target back or pause it.")}
+              <DrawerButton
+                testID="coach-off-track-adjust"
+                label={`Adjust with ${coach.name}`}
+                disabled={busy}
+                onPress={() => void talkAbout(plan.id, "talk", false)}
+              />
+              <DrawerOptions
+                label="Or"
+                options={[
+                  {
+                    testID: "coach-off-track-log",
+                    label: `Log ${activity?.title ?? plan.goal} anyway`,
+                    disabled: busy,
+                    onPress: () => logPlan(plan.activities.length === 1 ? activity?.id : undefined),
+                  },
+                  {
+                    testID: "coach-off-track-pause",
+                    label: "Pause this plan",
+                    disabled: busy,
+                    onPress: () =>
+                      post.mutate({ path: `/plans/${encodeURIComponent(plan.id)}/pause`, body: { reason: "Paused after off-track week" } }),
+                  },
+                  {
+                    testID: "coach-off-track-archive",
+                    label: "Archive this plan",
+                    disabled: busy,
+                    onPress: () => post.mutate({ path: `/plans/${encodeURIComponent(plan.id)}/archive`, body: {} }),
+                  },
                 ]}
               />
             </>

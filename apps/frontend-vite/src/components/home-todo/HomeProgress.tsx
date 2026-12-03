@@ -1,5 +1,5 @@
 import { useNavigate } from "@tanstack/react-router";
-import { CircleX, Flame, Rocket, Sprout, TriangleAlert } from "lucide-react";
+import { CircleX, Rocket, Sprout, TriangleAlert } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { HomeProgressProps, HomeStepsProps } from "./types";
 
@@ -37,13 +37,6 @@ export function HomeProgress({ rows }: HomeProgressProps) {
         const lifestyle = row.streak.stage === "Lifestyle";
         const StreakIcon = lifestyle ? Rocket : Sprout;
         const weekStatus = row.week.status;
-        const WeekIcon = weekStatus === "off_track" ? CircleX : weekStatus === "at_risk" ? TriangleAlert : Flame;
-        const weekIconClass =
-          weekStatus === "off_track"
-            ? "text-red-500"
-            : weekStatus === "at_risk"
-              ? "text-amber-500"
-              : "text-orange-400";
         const statusNote =
           weekStatus === "off_track" ? ", off track this week" : weekStatus === "at_risk" ? ", at risk this week" : "";
         return (
@@ -57,8 +50,17 @@ export function HomeProgress({ rows }: HomeProgressProps) {
           >
             <span className="w-[22px] shrink-0 text-center text-[15px] leading-none">{row.emoji}</span>
             <Steps value={row.week.done} target={row.week.target} color="bg-green-500" label="This week" />
-            <span data-testid={`home-progress-status-${row.planId}-${weekStatus}`} className="shrink-0 flex items-center">
-              <WeekIcon size={14} className={weekIconClass} />
+            <span
+              data-testid={`home-progress-status-${row.planId}-${weekStatus}`}
+              className="flex w-4 shrink-0 items-center justify-center"
+            >
+              {weekStatus === "off_track" ? (
+                <CircleX size={14} className="text-red-500" />
+              ) : weekStatus === "at_risk" ? (
+                <TriangleAlert size={14} className="text-amber-500" />
+              ) : (
+                <span className="text-[13px] leading-none">🔥</span>
+              )}
             </span>
             <span className="w-1 shrink-0" />
             <Steps

@@ -453,7 +453,7 @@ export function CelebrationOverlay({
                     </Animated.View>
                     <Part v={parts[1 + Math.min(steps, 5)]}>
                       <Animated.View style={flameStyle}>
-                        <Flame size={22} color={WARM} strokeWidth={2.2} />
+                        <Text style={{ fontSize: 21, lineHeight: 24 }}>🔥</Text>
                       </Animated.View>
                     </Part>
                   </View>

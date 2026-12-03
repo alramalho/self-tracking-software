@@ -2,15 +2,18 @@ import { useState } from "react";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { formatDistanceToNowStrict } from "date-fns";
 import { ChevronRight, Loader2, TriangleAlert } from "lucide-react";
+import { CoachFireRow } from "@/components/coach/CoachFireRow";
 import { CoachItemDrawer } from "@/components/coach/CoachItemDrawer";
 import { CoachSettings } from "@/components/coach/CoachSettings";
 import { useCoachInbox } from "@/components/coach/useCoachInbox";
 import { useCoachingSwitches } from "@/components/coach/useCoaching";
 import { coachFace } from "@/components/coach/face";
 import { upcomingTitle } from "@tsw/prisma/follow-through/coach-inbox";
+import { planWeekStatus } from "@tsw/prisma/follow-through/pace";
 import type { CoachItem, CoachRowProps, SectionLabelProps, UpcomingRowProps } from "@/components/coach/types";
 import { MetricsLogPopover } from "@/components/MetricsLogPopover";
 import { Switch } from "@/components/ui/switch";
+import { useActivities } from "@/contexts/activities/useActivities";
 import { usePlans } from "@/contexts/plans";
 import { useCurrentUser } from "@/contexts/users";
 import { getCoachPersonalityConfig } from "@/lib/coachPersonality";
@@ -81,6 +84,7 @@ function CoachPage() {
   const navigate = useNavigate();
   const { currentUser } = useCurrentUser();
   const { plans } = usePlans();
+  const { activityEntries } = useActivities();
   const inbox = useCoachInbox();
   const coaching = useCoachingSwitches();
   const coach = getCoachPersonalityConfig(currentUser?.coachPersonality);
@@ -91,6 +95,14 @@ function CoachPage() {
   const active = (plans ?? []).filter(
     (p) => !p.archivedAt && !p.deletedAt && (!p.finishingDate || new Date(p.finishingDate) >= new Date()),
   );
+  const runningPlans = active.filter((p) => !p.isPaused);
+  const statuses = runningPlans.map((p) => planWeekStatus({ plan: p, entries: activityEntries ?? [] }).status);
+  const hasWarnings =
+    inbox.items.some((i) => i.kind === "alert" || i.kind === "at_risk_batch" || i.kind === "inactivity") ||
+    statuses.some((s) => s === "at_risk" || s === "off_track");
+  const showFireRow = !inbox.loading && runningPlans.length > 0 && !hasWarnings;
+  const allCompleted = showFireRow && statuses.every((s) => s === "completed");
+  const bestStreak = Math.max(0, ...runningPlans.map((p) => p.progress?.achievement?.streak ?? 0));
   return (
     <div className="container mx-auto flex max-w-2xl flex-col gap-4 p-4 pb-28" data-testid="coach-screen">
       <h1 className="pt-2 text-3xl font-bold">Coach</h1>
@@ -145,6 +157,9 @@ function CoachPage() {
           <ChevronRight className="h-[18px] w-[18px] text-muted-foreground" />
         </button>
         {inbox.loading && <Loader2 className="mx-auto my-3 h-5 w-5 animate-spin text-muted-foreground" />}
+        {showFireRow && (
+          <CoachFireRow planCount={runningPlans.length} allCompleted={allCompleted} bestStreak={bestStreak} />
+        )}
         {inbox.items.map((item) => (
           <CoachRow key={item.id} item={item} onClick={() => setOpen(item)} />
         ))}

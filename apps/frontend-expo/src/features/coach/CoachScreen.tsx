@@ -3,15 +3,17 @@ import { Image, Pressable, Switch, View } from "react-native";
 import { router } from "expo-router";
 import { ChevronRight, TriangleAlert } from "lucide-react-native";
 import { formatDistanceToNowStrict } from "date-fns";
+import { planWeekStatus } from "@tsw/prisma/follow-through/pace";
 import { Text } from "@/components/typography/Text";
 import { Panel, Screen, Status, useColors } from "@/components/ui";
-import { useCurrentUser, usePlans } from "@/data/queries";
+import { useCurrentUser, useEntries, usePlans } from "@/data/queries";
 import { useRefresh } from "@/data/useRefresh";
 import { coachIdentity } from "@/features/messages/coach";
 import { latestCoachChat } from "@/features/messages/service";
 import { MetricLogger } from "@/features/metrics/MetricLogger";
 import { coachAvatar } from "./avatar";
 import { upcomingTitle } from "./model";
+import { CoachFireRow } from "./CoachFireRow";
 import { CoachSettings } from "./CoachSettings";
 import { CoachItemDrawer } from "./inbox/CoachItemDrawer";
 import { useCoachInbox } from "./inbox/useCoachInbox";
@@ -94,6 +96,7 @@ export default function CoachScreen() {
   const c = useColors();
   const user = useCurrentUser();
   const plans = usePlans();
+  const entries = useEntries();
   const inbox = useCoachInbox();
   const coaching = useCoachingSwitches();
   const coach = coachIdentity(user.data?.coachPersonality);
@@ -111,6 +114,14 @@ export default function CoachScreen() {
   const active = (plans.data ?? []).filter(
     (p) => !p.archivedAt && !p.deletedAt && (!p.finishingDate || new Date(p.finishingDate) >= new Date()),
   );
+  const runningPlans = active.filter((p) => !p.isPaused);
+  const statuses = runningPlans.map((p) => planWeekStatus({ plan: p, entries: entries.data ?? [] }).status);
+  const hasWarnings =
+    inbox.items.some((i) => i.kind === "alert" || i.kind === "at_risk_batch" || i.kind === "inactivity") ||
+    statuses.some((s) => s === "at_risk" || s === "off_track");
+  const showFireRow = !inbox.loading && runningPlans.length > 0 && !hasWarnings;
+  const allCompleted = showFireRow && statuses.every((s) => s === "completed");
+  const bestStreak = Math.max(0, ...runningPlans.map((p) => p.progress?.achievement?.streak ?? 0));
   const openMessages = async () => {
     const chat = await latestCoachChat();
     router.push({ pathname: "/chat/[id]", params: { id: chat.id, type: "COACH" } });
@@ -181,6 +192,9 @@ export default function CoachScreen() {
           </View>
           <ChevronRight size={18} color={c.muted} />
         </Pressable>
+        {showFireRow && (
+          <CoachFireRow planCount={runningPlans.length} allCompleted={allCompleted} bestStreak={bestStreak} />
+        )}
         {inbox.items.map((item) => (
           <CoachRow key={item.id} item={item} onPress={() => setOpen(item)} />
         ))}

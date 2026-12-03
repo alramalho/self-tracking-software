@@ -58,7 +58,7 @@ export interface CoachMetric {
 
 export interface PlanAlert<P extends CoachPlan = CoachPlan> {
   plan: P;
-  status: "quiet" | "at_risk" | "missed";
+  status: "quiet" | "at_risk" | "off_track" | "missed";
   quietDays: number;
   /** Sessions still needed this week, and days left to fit them. */
   needed: number;
@@ -276,6 +276,7 @@ export function planAlert<P extends CoachPlan>(input: {
 export const alertTitle = (alert: PlanAlert) => {
   if (alert.status === "quiet") return `${alert.plan.goal} has gone quiet`;
   if (alert.status === "at_risk") return `${alert.plan.goal} is at risk this week`;
+  if (alert.status === "off_track") return `${alert.plan.goal} is off track this week`;
   if (alert.missed?.done === 0) return `${alert.plan.goal} had no logs last week`;
   return `${alert.plan.goal} missed last week`;
 };
@@ -285,10 +286,53 @@ export function alertFact(alert: PlanAlert) {
   if (alert.status === "quiet") return `${alert.quietDays} ${alert.quietDays === 1 ? "day" : "days"} without a log`;
   if (alert.status === "at_risk")
     return `${alert.needed} ${alert.needed === 1 ? "session" : "sessions"} left · ${alert.daysLeft} ${alert.daysLeft === 1 ? "day" : "days"} to go`;
+  if (alert.status === "off_track")
+    return `${alert.doneDays ?? 0} of ${alert.target ?? 0} sessions this week`;
   const m = alert.missed;
   if (m && m.done === 0) return m.inARow > 1 ? `0 sessions · ${m.inARow} weeks in a row` : "0 sessions · Pause or keep going?";
   if (m && m.streakBefore > m.streakAfter) return `Streak ${m.streakBefore} → ${m.streakAfter}`;
   return m && m.inARow > 1 ? `${m.inARow} weeks in a row` : "Last week slipped by";
+}
+
+/** Shortcut alert for the Plan page's inline Coach banner when a plan is at risk or off track. */
+export function planBannerAlert<P extends CoachPlan>(input: {
+  plan: P;
+  entries: CoachEntry[];
+  now?: Date;
+}): PlanAlert<P> | null {
+  const { plan, now = new Date() } = input;
+  if (plan.isPaused || plan.archivedAt || plan.deletedAt) return null;
+  const logs = input.entries.filter((e) => !e.deletedAt && plan.activities.some((a) => a.id === e.activityId));
+  const week = plan.progress?.weeks?.find((w) => sameWeek(w.startDate, now));
+  const weekTarget = typeof week?.plannedActivities === "number" ? week.plannedActivities : plan.timesPerWeek;
+  const weekStatus = planWeekStatus({
+    plan: {
+      outlineType: plan.outlineType,
+      timesPerWeek: weekTarget,
+      createdAt: plan.createdAt,
+      finishingDate: plan.finishingDate,
+      isPaused: plan.isPaused,
+      pauseHistory: plan.pauseHistory,
+      activities: plan.activities,
+      sessions: plan.sessions,
+    },
+    entries: logs,
+    now,
+  });
+  if (weekStatus.status !== "at_risk" && weekStatus.status !== "off_track") return null;
+  return {
+    plan,
+    status: weekStatus.status,
+    quietDays: 0,
+    needed: weekStatus.needed,
+    daysLeft: weekStatus.daysLeft,
+    doneDays: weekStatus.doneDays,
+    target: weekStatus.target,
+    ...(weekStatus.status === "at_risk"
+      ? { motivation: atRiskMotivationLine({ planIds: [plan.id], weekStartKey: weekStatus.weekStartKey }) }
+      : {}),
+    missed: null,
+  };
 }
 
 /** A plan alert as a coach item, for the Coach tab's list and the home card's drawer. */
