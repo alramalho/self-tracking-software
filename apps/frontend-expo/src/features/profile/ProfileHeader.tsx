@@ -94,13 +94,16 @@ export function ProfileHeader({ user, own, current }: ProfileHeaderProps) {
   const friend = !!current && friendsOf(current).some((p) => p.id === user.id);
   const progressLength = 2 * Math.PI * 46 * 0.95;
   return (
-    <View testID="profile-header" style={{ gap: 12, paddingTop: 28 }}>
+    <View
+      testID="profile-header"
+      style={{ gap: 12, paddingTop: own ? 40 : 28 }}
+    >
       <View
         style={[
           s.row,
           {
             position: "absolute",
-            top: -8,
+            top: own ? 4 : -4,
             left: -8,
             right: -8,
             zIndex: 1,

@@ -54,7 +54,7 @@ import {
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "react-hot-toast";
-import { motion, useInView } from "framer-motion";
+import { AnimatePresence, motion, useInView } from "framer-motion";
 
 export const Route = createFileRoute("/profile/$username")({
   component: ProfilePage,
@@ -1000,56 +1000,67 @@ function ProfilePage() {
                       }}
                       className="rounded-[20px] border border-border bg-card p-4 space-y-3"
                     >
-                      <div className="flex items-center justify-between gap-2">
-                        <h3 className="text-base font-semibold text-foreground truncate">
-                          {selectedPlan
-                            ? `${selectedPlan.emoji || "🎯"} ${selectedPlan.goal}`
-                            : "Activity"}
-                        </h3>
-                        {selectedPlan ? (
-                          <div className="flex items-center gap-3 shrink-0">
-                            {isOwnProfile && (
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  navigate({
-                                    to: "/plans",
-                                    search: { selectedPlan: selectedPlan.id } as any,
-                                  })
-                                }
-                                className="text-[13px] font-semibold text-primary hover:opacity-80"
-                              >
-                                Open
-                              </button>
+                      <AnimatePresence mode="wait" initial={false}>
+                        <motion.div
+                          key={selectedPlan?.id ?? "all"}
+                          initial={{ opacity: 0, y: 6 }}
+                          animate={{ opacity: 1, y: 0 }}
+                          exit={{ opacity: 0, y: -4 }}
+                          transition={{ duration: 0.18, ease: "easeOut" }}
+                          className="space-y-3"
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <h3 className="text-base font-semibold text-foreground truncate">
+                              {selectedPlan
+                                ? `${selectedPlan.emoji || "🎯"} ${selectedPlan.goal}`
+                                : "Activity"}
+                            </h3>
+                            {selectedPlan ? (
+                              <div className="flex items-center gap-3 shrink-0">
+                                {isOwnProfile && (
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      navigate({
+                                        to: "/plans",
+                                        search: { selectedPlan: selectedPlan.id } as any,
+                                      })
+                                    }
+                                    className="text-[13px] font-semibold text-primary hover:opacity-80"
+                                  >
+                                    Open
+                                  </button>
+                                )}
+                                <button
+                                  type="button"
+                                  onClick={() => setSelectedPlanId(undefined)}
+                                  className="text-[13px] font-semibold text-muted-foreground hover:text-foreground"
+                                >
+                                  All
+                                </button>
+                              </div>
+                            ) : (
+                              <span className="text-[13px] text-muted-foreground tabular-nums shrink-0">
+                                {unifiedSummary.activeDaysLast4Weeks}{" "}
+                                {unifiedSummary.activeDaysLast4Weeks === 1
+                                  ? "active day"
+                                  : "active days"}{" "}
+                                · 4 wks
+                              </span>
                             )}
-                            <button
-                              type="button"
-                              onClick={() => setSelectedPlanId(undefined)}
-                              className="text-[13px] font-semibold text-muted-foreground hover:text-foreground"
-                            >
-                              All
-                            </button>
                           </div>
-                        ) : (
-                          <span className="text-[13px] text-muted-foreground tabular-nums shrink-0">
-                            {unifiedSummary.activeDaysLast4Weeks}{" "}
-                            {unifiedSummary.activeDaysLast4Weeks === 1
-                              ? "active day"
-                              : "active days"}{" "}
-                            · 4 wks
-                          </span>
-                        )}
-                      </div>
-                      <ActivityGridRenderer
-                        activities={
-                          selectedPlan
-                            ? ((selectedPlan.activities ?? []) as any)
-                            : unifiedSummary.activities
-                        }
-                        activityEntries={activityEntries}
-                        endDate={endDate}
-                        bare
-                      />
+                          <ActivityGridRenderer
+                            activities={
+                              selectedPlan
+                                ? ((selectedPlan.activities ?? []) as any)
+                                : unifiedSummary.activities
+                            }
+                            activityEntries={activityEntries}
+                            endDate={endDate}
+                            bare
+                          />
+                        </motion.div>
+                      </AnimatePresence>
                     </motion.div>
                   )}
                 </div>

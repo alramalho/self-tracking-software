@@ -13,6 +13,13 @@ import {
   RefreshControl,
   View,
 } from "react-native";
+import Animated, {
+  FadeIn,
+  FadeInDown,
+  FadeOut,
+  LinearTransition,
+  useReducedMotion,
+} from "react-native-reanimated";
 import { router } from "expo-router";
 import { buildUnifiedProfileSummary } from "@tsw/prisma/profile-pace";
 import { Text } from "@/components/typography/Text";
@@ -57,6 +64,7 @@ export default function ProfileScreen({ username }: ProfileScreenProps) {
   const [selectedPlanId, setSelectedPlanId] = useState<string>();
   const [editing, setEditing] = useState<ActivityEntry>();
   const c = useColors();
+  const reducedMotion = useReducedMotion();
   const reveal = useRevealViewport();
   const user = useMemo<User | undefined>(
     () =>
@@ -252,8 +260,12 @@ export default function ProfileScreen({ username }: ProfileScreenProps) {
                     />
                   </Reveal>
                   {own && (
-                    // Only on your own profile: what you report and what your watch syncs.
-                    <Reveal id="profile-private" delay={50} style={{ gap: 12 }}>
+                    // Only on your own profile: compact 2-up private tiles so plans + activity stay above the fold.
+                    <Reveal
+                      id="profile-private"
+                      delay={40}
+                      style={{ flexDirection: "row", gap: 10 }}
+                    >
                       <CheckinsCard />
                       <HealthCard />
                     </Reveal>
@@ -306,150 +318,177 @@ export default function ProfileScreen({ username }: ProfileScreenProps) {
               )}
             </View>
           }
-          renderItem={({ item, index }) => (
-            <Reveal
-              id={`profile-${tab}-${item.id}`}
-              delay={
-                item.type === "history"
-                  ? Math.min(index, 6) * 45
-                  : item.type === "activity-grid"
-                    ? 80
-                    : 0
-              }
-            >
-              {item.type === "plans" ? (
-                <View style={{ gap: 10 }}>
-                  {item.plans.map((plan, planIndex) => (
-                    <Reveal
-                      key={plan.id}
-                      id={`profile-plan-${plan.id}`}
-                      delay={Math.min(planIndex, 5) * 40}
-                    >
-                      <ProfilePlanCard
-                        plan={plan}
-                        entries={gridEntries}
-                        own={own}
-                        selected={selectedPlan?.id === plan.id}
-                        onPress={() =>
-                          setSelectedPlanId((currentId) =>
-                            currentId === plan.id ? undefined : plan.id,
-                          )
+          renderItem={({ item, index }) => {
+            const itemEntering = reducedMotion
+              ? undefined
+              : FadeInDown.delay(
+                  item.type === "history"
+                    ? Math.min(index, 6) * 45
+                    : item.type === "activity-grid"
+                      ? 80
+                      : 0,
+                )
+                  .duration(240)
+                  .withInitialValues({ opacity: 0, transform: [{ translateY: 10 }] });
+            const itemExiting = reducedMotion ? undefined : FadeOut.duration(140);
+            const gridKey = selectedPlan?.id ?? "all";
+            return (
+              <Animated.View
+                entering={itemEntering}
+                exiting={itemExiting}
+                layout={reducedMotion ? undefined : LinearTransition.duration(220)}
+              >
+                {item.type === "plans" ? (
+                  <View style={{ gap: 10 }}>
+                    {item.plans.map((plan, planIndex) => (
+                      <Animated.View
+                        key={plan.id}
+                        entering={
+                          reducedMotion
+                            ? undefined
+                            : FadeInDown.delay(Math.min(planIndex, 5) * 40)
+                                .duration(240)
+                                .withInitialValues({
+                                  opacity: 0,
+                                  transform: [{ translateY: 8 }],
+                                })
                         }
-                      />
-                    </Reveal>
-                  ))}
-                </View>
-              ) : item.type === "activity-grid" ? (
-                <Panel
-                  testID="profile-activity-grid"
-                  style={{
-                    borderRadius: radii.card,
-                    padding: 16,
-                    gap: 12,
-                  }}
-                >
-                  <View
+                      >
+                        <ProfilePlanCard
+                          plan={plan}
+                          entries={gridEntries}
+                          own={own}
+                          selected={selectedPlan?.id === plan.id}
+                          onPress={() =>
+                            setSelectedPlanId((currentId) =>
+                              currentId === plan.id ? undefined : plan.id,
+                            )
+                          }
+                        />
+                      </Animated.View>
+                    ))}
+                  </View>
+                ) : item.type === "activity-grid" ? (
+                  <Panel
+                    testID="profile-activity-grid"
                     style={{
-                      flexDirection: "row",
-                      alignItems: "center",
-                      justifyContent: "space-between",
-                      gap: 8,
+                      borderRadius: radii.card,
+                      padding: 16,
+                      gap: 12,
                     }}
                   >
-                    <Text
-                      numberOfLines={1}
+                    <Animated.View
+                      key={`header-${gridKey}`}
+                      entering={reducedMotion ? undefined : FadeIn.duration(200)}
+                      exiting={reducedMotion ? undefined : FadeOut.duration(120)}
                       style={{
-                        flex: 1,
-                        fontSize: 16,
-                        fontWeight: "600",
-                        color: c.text,
+                        flexDirection: "row",
+                        alignItems: "center",
+                        justifyContent: "space-between",
+                        gap: 8,
                       }}
                     >
-                      {selectedPlan
-                        ? `${selectedPlan.emoji || "🎯"} ${selectedPlan.goal}`
-                        : "Activity"}
-                    </Text>
-                    {selectedPlan ? (
-                      <View
+                      <Text
+                        numberOfLines={1}
                         style={{
-                          flexDirection: "row",
-                          alignItems: "center",
-                          gap: 12,
+                          flex: 1,
+                          fontSize: 16,
+                          fontWeight: "600",
+                          color: c.text,
                         }}
                       >
-                        {own && (
+                        {selectedPlan
+                          ? `${selectedPlan.emoji || "🎯"} ${selectedPlan.goal}`
+                          : "Activity"}
+                      </Text>
+                      {selectedPlan ? (
+                        <View
+                          style={{
+                            flexDirection: "row",
+                            alignItems: "center",
+                            gap: 12,
+                          }}
+                        >
+                          {own && (
+                            <Pressable
+                              accessibilityRole="button"
+                              accessibilityLabel={`Open ${selectedPlan.goal}`}
+                              onPress={() =>
+                                router.push({
+                                  pathname: "/(tabs)/plans",
+                                  params: { selectedPlan: selectedPlan.id },
+                                })
+                              }
+                            >
+                              <Text
+                                style={{
+                                  fontSize: 13,
+                                  fontWeight: "600",
+                                  color: c.accent,
+                                }}
+                              >
+                                Open
+                              </Text>
+                            </Pressable>
+                          )}
                           <Pressable
                             accessibilityRole="button"
-                            accessibilityLabel={`Open ${selectedPlan.goal}`}
-                            onPress={() =>
-                              router.push({
-                                pathname: "/(tabs)/plans",
-                                params: { selectedPlan: selectedPlan.id },
-                              })
-                            }
+                            accessibilityLabel="Show all activities"
+                            onPress={() => setSelectedPlanId(undefined)}
                           >
                             <Text
                               style={{
                                 fontSize: 13,
                                 fontWeight: "600",
-                                color: c.accent,
+                                color: c.muted,
                               }}
                             >
-                              Open
+                              All
                             </Text>
                           </Pressable>
-                        )}
-                        <Pressable
-                          accessibilityRole="button"
-                          accessibilityLabel="Show all activities"
-                          onPress={() => setSelectedPlanId(undefined)}
+                        </View>
+                      ) : (
+                        <Text
+                          style={{
+                            fontSize: 13,
+                            color: c.muted,
+                            fontVariant: ["tabular-nums"],
+                          }}
                         >
-                          <Text
-                            style={{
-                              fontSize: 13,
-                              fontWeight: "600",
-                              color: c.muted,
-                            }}
-                          >
-                            All
-                          </Text>
-                        </Pressable>
-                      </View>
-                    ) : (
-                      <Text
-                        style={{
-                          fontSize: 13,
-                          color: c.muted,
-                          fontVariant: ["tabular-nums"],
-                        }}
-                      >
-                        {item.activeDaysLast4Weeks}{" "}
-                        {item.activeDaysLast4Weeks === 1
-                          ? "active day"
-                          : "active days"}{" "}
-                        · 4 wks
-                      </Text>
-                    )}
-                  </View>
-                  <Heatmap
-                    activities={
-                      selectedPlan
-                        ? (selectedPlan.activities ?? [])
-                        : item.activities
-                    }
-                    entries={gridEntries}
-                    plan={selectedPlan}
-                    compact
-                    unified
-                    onEntryPress={own ? setEditing : undefined}
-                    premium={current.data?.planType === "PLUS"}
-                  />
-                </Panel>
-              ) : (
-                <FeedCard item={item.item} />
-              )}
-            </Reveal>
-          )}
+                          {item.activeDaysLast4Weeks}{" "}
+                          {item.activeDaysLast4Weeks === 1
+                            ? "active day"
+                            : "active days"}{" "}
+                          · 4 wks
+                        </Text>
+                      )}
+                    </Animated.View>
+                    <Animated.View
+                      key={`grid-${gridKey}`}
+                      entering={reducedMotion ? undefined : FadeIn.duration(220)}
+                      exiting={reducedMotion ? undefined : FadeOut.duration(130)}
+                    >
+                      <Heatmap
+                        activities={
+                          selectedPlan
+                            ? (selectedPlan.activities ?? [])
+                            : item.activities
+                        }
+                        entries={gridEntries}
+                        plan={selectedPlan}
+                        compact
+                        unified
+                        onEntryPress={own ? setEditing : undefined}
+                        premium={current.data?.planType === "PLUS"}
+                      />
+                    </Animated.View>
+                  </Panel>
+                ) : (
+                  <FeedCard item={item.item} />
+                )}
+              </Animated.View>
+            );
+          }}
           ListEmptyComponent={
             user ? (
               <Copy muted>

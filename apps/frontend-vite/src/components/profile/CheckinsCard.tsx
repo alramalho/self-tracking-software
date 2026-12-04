@@ -46,15 +46,15 @@ export function CheckinsCard() {
     <Link
       to="/insights/dashboard"
       data-testid="profile-checkins"
-      className="mt-3 flex w-full flex-col gap-3 rounded-[20px] bg-card p-4 transition-opacity hover:opacity-80"
+      className="mt-3 flex w-full flex-col gap-2.5 rounded-[18px] border border-border/70 bg-muted/40 p-3.5 transition-opacity hover:opacity-80"
     >
-      <div className="flex items-center gap-3">
-        <span className="text-2xl">{metric?.emoji ?? "⚡"}</span>
+      <div className="flex items-center gap-2.5">
+        <span className="text-xl">{metric?.emoji ?? "⚡"}</span>
         <div className="min-w-0 flex-1">
-          <p className="font-semibold">Check-ins</p>
-          <p className="text-[13px] text-muted-foreground">{subtitle}</p>
+          <p className="text-[13px] font-semibold text-muted-foreground">Check-ins</p>
+          <p className="text-[13px] text-foreground/90">{subtitle}</p>
         </div>
-        <ChevronRight className="h-[18px] w-[18px] text-muted-foreground" />
+        <ChevronRight className="h-4 w-4 text-muted-foreground" />
       </div>
       <Sparkline values={values} />
     </Link>

@@ -1,6 +1,12 @@
 import { ChevronDown, ChevronUp, ChevronRight } from "lucide-react-native";
 import { memo, useMemo, useRef, useState } from "react";
 import { FlatList, Pressable, View } from "react-native";
+import Animated, {
+  FadeIn,
+  FadeInDown,
+  FadeOut,
+  useReducedMotion,
+} from "react-native-reanimated";
 import { Text } from "@/components/typography/Text";
 import { format } from "date-fns";
 import { dayKey, dateLabel } from "@/core/dates";
@@ -11,6 +17,7 @@ import { StreakExplainer } from "./StreakExplainer";
 const CELL = 20;
 export const Heatmap = memo(function Heatmap(props: HeatmapProps) {
   const c = useColors();
+  const reducedMotion = useReducedMotion();
   const gap = props.compact ? 2 : 6;
   const columnWidth = CELL + gap;
   const showWeekCompletion = Boolean(props.plan);
@@ -299,7 +306,11 @@ export const Heatmap = memo(function Heatmap(props: HeatmapProps) {
         )}
       </Pressable>
       {legendExpanded && (
-        <View style={{ gap: props.compact ? 8 : 12 }}>
+        <Animated.View
+          entering={reducedMotion ? undefined : FadeIn.duration(180)}
+          exiting={reducedMotion ? undefined : FadeOut.duration(120)}
+          style={{ gap: props.compact ? 8 : 12 }}
+        >
           <View style={s.row}>
             <View
               style={{
@@ -325,39 +336,50 @@ export const Heatmap = memo(function Heatmap(props: HeatmapProps) {
           </View>
           {!!props.plan?.pauseHistory?.length && <Copy>▧ Paused</Copy>}
           {props.activities.map((activity, index) => (
-            <Pressable
+            <Animated.View
               key={activity.id}
-              onPress={() => props.onActivityPress?.(activity)}
-              accessibilityRole={props.onActivityPress ? "button" : undefined}
-              style={[s.row, { minHeight: props.compact ? 32 : 44 }]}
+              entering={
+                reducedMotion
+                  ? undefined
+                  : FadeInDown.delay(Math.min(index, 8) * 24).duration(180)
+              }
             >
-              <View style={{ flexDirection: "row", borderRadius: 3, overflow: "hidden" }}>
-                {[0, 1, 2, 3, 4].map((level) => (
-                  <View
-                    key={level}
-                    style={{
-                      width: props.compact ? 12 : 16,
-                      height: props.compact ? 12 : 16,
-                      backgroundColor: activityColor(
-                        index,
-                        level,
-                        activity.colorHex,
-                        c.dark,
-                      ),
-                    }}
-                  />
-                ))}
-              </View>
-              <Text style={{ fontSize: 13, color: c.text }}>
-                {activity.emoji} {activity.title}
-              </Text>
-            </Pressable>
+              <Pressable
+                onPress={() => props.onActivityPress?.(activity)}
+                accessibilityRole={props.onActivityPress ? "button" : undefined}
+                style={[s.row, { minHeight: props.compact ? 32 : 44 }]}
+              >
+                <View style={{ flexDirection: "row", borderRadius: 3, overflow: "hidden" }}>
+                  {[0, 1, 2, 3, 4].map((level) => (
+                    <View
+                      key={level}
+                      style={{
+                        width: props.compact ? 12 : 16,
+                        height: props.compact ? 12 : 16,
+                        backgroundColor: activityColor(
+                          index,
+                          level,
+                          activity.colorHex,
+                          c.dark,
+                        ),
+                      }}
+                    />
+                  ))}
+                </View>
+                <Text style={{ fontSize: 13, color: c.text }}>
+                  {activity.emoji} {activity.title}
+                </Text>
+              </Pressable>
+            </Animated.View>
           ))}
-        </View>
+        </Animated.View>
       )}
       {current && (
-        <View
+        <Animated.View
+          key={current.key}
           testID="grid-day-details"
+          entering={reducedMotion ? undefined : FadeInDown.duration(180)}
+          exiting={reducedMotion ? undefined : FadeOut.duration(120)}
           style={{
             gap: 10,
             padding: 14,
@@ -389,7 +411,7 @@ export const Heatmap = memo(function Heatmap(props: HeatmapProps) {
               );
             })
           )}
-        </View>
+        </Animated.View>
       )}
     </View>
   );

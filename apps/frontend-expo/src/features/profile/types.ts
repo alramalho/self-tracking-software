@@ -57,7 +57,7 @@ export interface RankingsResponse {
 export interface PrivateCardProps {
   emoji: string;
   title: string;
-  subtitle: string;
+  accessibilitySummary: string;
   onPress: () => void;
   children?: import("react").ReactNode;
   testID?: string;
