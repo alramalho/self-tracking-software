@@ -43,5 +43,6 @@
 !/packages/prisma/notifications
 !/packages/prisma/chat-days
 !/packages/prisma/emoji
+!/packages/prisma/profile-pace
 
 !/packages/prisma/follow-through

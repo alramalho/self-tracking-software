@@ -306,23 +306,37 @@ export default function ProfileScreen({ username }: ProfileScreenProps) {
               )}
             </View>
           }
-          renderItem={({ item }) => (
-            <Reveal id={`profile-${tab}-${item.id}`}>
+          renderItem={({ item, index }) => (
+            <Reveal
+              id={`profile-${tab}-${item.id}`}
+              delay={
+                item.type === "history"
+                  ? Math.min(index, 6) * 45
+                  : item.type === "activity-grid"
+                    ? 80
+                    : 0
+              }
+            >
               {item.type === "plans" ? (
                 <View style={{ gap: 10 }}>
-                  {item.plans.map((plan) => (
-                    <ProfilePlanCard
+                  {item.plans.map((plan, planIndex) => (
+                    <Reveal
                       key={plan.id}
-                      plan={plan}
-                      entries={gridEntries}
-                      own={own}
-                      selected={selectedPlan?.id === plan.id}
-                      onPress={() =>
-                        setSelectedPlanId((currentId) =>
-                          currentId === plan.id ? undefined : plan.id,
-                        )
-                      }
-                    />
+                      id={`profile-plan-${plan.id}`}
+                      delay={Math.min(planIndex, 5) * 40}
+                    >
+                      <ProfilePlanCard
+                        plan={plan}
+                        entries={gridEntries}
+                        own={own}
+                        selected={selectedPlan?.id === plan.id}
+                        onPress={() =>
+                          setSelectedPlanId((currentId) =>
+                            currentId === plan.id ? undefined : plan.id,
+                          )
+                        }
+                      />
+                    </Reveal>
                   ))}
                 </View>
               ) : item.type === "activity-grid" ? (

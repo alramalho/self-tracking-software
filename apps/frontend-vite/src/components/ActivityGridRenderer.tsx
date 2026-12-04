@@ -7,12 +7,14 @@ interface ActivityGridRendererProps {
   activities: Activity[];
   activityEntries: ActivityEntry[];
   endDate?: Date;
+  bare?: boolean;
 }
 
 const ActivityGridRenderer: React.FC<ActivityGridRendererProps> = ({
   activities,
   activityEntries,
   endDate,
+  bare = false,
 }) => {
   const [focusedDate, setFocusedDate] = useState<Date | null>(null);
 
@@ -116,6 +118,24 @@ const ActivityGridRenderer: React.FC<ActivityGridRendererProps> = ({
   };
 
   const startDate = subDays(new Date(), 180);
+
+  if (bare) {
+    return (
+      <div className="space-y-3 overflow-x-auto">
+        {focusedDate && (
+          <div className="flex justify-center">{renderActivityViewer()}</div>
+        )}
+        <BaseHeatmapRenderer
+          activities={activities}
+          startDate={startDate}
+          endDate={endDate}
+          heatmapData={getActivityEntriesData()}
+          onDateClick={setFocusedDate}
+          getIntensityForDate={getIntensityForDate}
+        />
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-4">

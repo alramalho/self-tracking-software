@@ -933,11 +933,17 @@ function ProfilePage() {
 
             {/* Tabs */}
             <Tabs defaultValue="plans" className="w-full mb-2">
-              <TabsList className="grid w-full h-12 grid-cols-2 rounded-full bg-muted p-1">
-                <TabsTrigger value="plans" className="rounded-full text-sm font-semibold">
+              <TabsList className="grid w-full h-11 grid-cols-2 rounded-full bg-muted/80 p-1 border-b-0">
+                <TabsTrigger
+                  value="plans"
+                  className="rounded-full py-1.5 text-sm font-semibold border-b-0 data-[state=active]:border-transparent data-[state=active]:bg-card data-[state=active]:text-foreground data-[state=active]:shadow-sm"
+                >
                   Overview
                 </TabsTrigger>
-                <TabsTrigger value="history" className="rounded-full text-sm font-semibold">
+                <TabsTrigger
+                  value="history"
+                  className="rounded-full py-1.5 text-sm font-semibold border-b-0 data-[state=active]:border-transparent data-[state=active]:bg-card data-[state=active]:text-foreground data-[state=active]:shadow-sm"
+                >
                   History
                 </TabsTrigger>
               </TabsList>
@@ -946,19 +952,29 @@ function ProfilePage() {
                 <div className="space-y-3.5 mt-4">
                   {sortedActivePlans.length > 0 && (
                     <div className="space-y-2.5">
-                      {sortedActivePlans.map((plan) => (
-                        <ProfilePlanCard
+                      {sortedActivePlans.map((plan, index) => (
+                        <motion.div
                           key={plan.id}
-                          plan={plan as any}
-                          activityEntries={activityEntries}
-                          isOwnProfile={isOwnProfile}
-                          selected={selectedPlan?.id === plan.id}
-                          onSelect={() =>
-                            setSelectedPlanId((currentId) =>
-                              currentId === plan.id ? undefined : plan.id
-                            )
-                          }
-                        />
+                          initial={{ opacity: 0, y: 10 }}
+                          animate={{ opacity: 1, y: 0 }}
+                          transition={{
+                            duration: 0.25,
+                            delay: Math.min(index, 5) * 0.04,
+                            ease: "easeOut",
+                          }}
+                        >
+                          <ProfilePlanCard
+                            plan={plan as any}
+                            activityEntries={activityEntries}
+                            isOwnProfile={isOwnProfile}
+                            selected={selectedPlan?.id === plan.id}
+                            onSelect={() =>
+                              setSelectedPlanId((currentId) =>
+                                currentId === plan.id ? undefined : plan.id
+                              )
+                            }
+                          />
+                        </motion.div>
                       ))}
                     </div>
                   )}
@@ -974,7 +990,16 @@ function ProfilePage() {
                   )}
                   {(unifiedSummary.activities.length > 0 ||
                     sortedActivePlans.length > 0) && (
-                    <div className="rounded-[20px] border border-border bg-card p-4 space-y-3">
+                    <motion.div
+                      initial={{ opacity: 0, y: 12 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      transition={{
+                        duration: 0.28,
+                        delay: Math.min(sortedActivePlans.length, 4) * 0.04 + 0.04,
+                        ease: "easeOut",
+                      }}
+                      className="rounded-[20px] border border-border bg-card p-4 space-y-3"
+                    >
                       <div className="flex items-center justify-between gap-2">
                         <h3 className="text-base font-semibold text-foreground truncate">
                           {selectedPlan
@@ -1023,8 +1048,9 @@ function ProfilePage() {
                         }
                         activityEntries={activityEntries}
                         endDate={endDate}
+                        bare
                       />
-                    </div>
+                    </motion.div>
                   )}
                 </div>
               </TabsContent>
@@ -1032,74 +1058,85 @@ function ProfilePage() {
               <TabsContent value="history">
                 {historyItems.length > 0 ? (
                   <div className="space-y-4">
-                    {historyItems.map((item) => {
+                    {historyItems.map((item, index) => {
+                      const staggerProps = {
+                        initial: { opacity: 0, y: 14 },
+                        animate: { opacity: 1, y: 0 },
+                        transition: {
+                          duration: 0.28,
+                          delay: Math.min(index, 8) * 0.045,
+                          ease: "easeOut" as const,
+                        },
+                      };
                       if (item.type === 'activity') {
                         const entry = item.data;
                         const activity = activities.find(
                           (a) => a.id === entry.activityId
                         );
                         return (
-                          <ActivityEntryPhotoCard
-                            key={entry.id}
-                            activity={activity as any}
-                            activityEntry={entry as any}
-                            user={profileData as any}
-                            editable={isOwnProfile}
-                            onEditClick={() => {
-                              const activityToEdit = activityEntries.find(
-                                (e) => e.id === entry.id
-                              );
-                              if (activityToEdit) {
-                                setShowActivityToEdit(activityToEdit);
-                              } else {
-                                console.error(
-                                  `Activity ${showEditActivityEntry} to edit not found in activityEntries: ${activityEntries}`
+                          <motion.div key={entry.id} {...staggerProps}>
+                            <ActivityEntryPhotoCard
+                              activity={activity as any}
+                              activityEntry={entry as any}
+                              user={profileData as any}
+                              editable={isOwnProfile}
+                              onEditClick={() => {
+                                const activityToEdit = activityEntries.find(
+                                  (e) => e.id === entry.id
                                 );
-                                toast.error(
-                                  "Activity to edit not found! Please contact support"
-                                );
-                              }
-                            }}
-                            userPlansProgressData={profileData.plans.map(
-                              (plan) => plan.progress
-                            )}
-                            onAvatarClick={() => {
-                              navigate({
-                                to: `/profile/$username`,
-                                params: { username: profileData.username || "" },
-                              });
-                            }}
-                            onUsernameClick={() => {
-                              navigate({
-                                to: `/profile/$username`,
-                                params: { username: profileData.username || "" },
-                              });
-                            }}
-                            onParticipantClick={(username) => {
-                              navigate({
-                                to: `/profile/$username`,
-                                params: { username },
-                              });
-                            }}
-                          />
+                                if (activityToEdit) {
+                                  setShowActivityToEdit(activityToEdit);
+                                } else {
+                                  console.error(
+                                    `Activity ${showEditActivityEntry} to edit not found in activityEntries: ${activityEntries}`
+                                  );
+                                  toast.error(
+                                    "Activity to edit not found! Please contact support"
+                                  );
+                                }
+                              }}
+                              userPlansProgressData={profileData.plans.map(
+                                (plan) => plan.progress
+                              )}
+                              onAvatarClick={() => {
+                                navigate({
+                                  to: `/profile/$username`,
+                                  params: { username: profileData.username || "" },
+                                });
+                              }}
+                              onUsernameClick={() => {
+                                navigate({
+                                  to: `/profile/$username`,
+                                  params: { username: profileData.username || "" },
+                                });
+                              }}
+                              onParticipantClick={(username) => {
+                                navigate({
+                                  to: `/profile/$username`,
+                                  params: { username },
+                                });
+                              }}
+                            />
+                          </motion.div>
                         );
                       } else {
                         const post = item.data;
                         return (
-                          <AchievementPostCard
-                            key={post.id}
-                            achievementPost={post as any}
-                            editable={isOwnProfile}
-                            onAvatarClick={() => {
-                              // navigate to user profile if needed, but we are already there mostly
-                            }}
-                            onDeleteClick={() => {
-                              deleteAchievementPost({
-                                achievementPostId: post.id,
-                                userUsername: profileData?.username || "",
-                              });
-                            }}
-                          />
+                          <motion.div key={post.id} {...staggerProps}>
+                            <AchievementPostCard
+                              achievementPost={post as any}
+                              editable={isOwnProfile}
+                              onAvatarClick={() => {
+                                // navigate to user profile if needed, but we are already there mostly
+                              }}
+                              onDeleteClick={() => {
+                                deleteAchievementPost({
+                                  achievementPostId: post.id,
+                                  userUsername: profileData?.username || "",
+                                });
+                              }}
+                            />
+                          </motion.div>
                         );
                       }
                     })}
