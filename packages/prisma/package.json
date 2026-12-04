@@ -19,6 +19,7 @@
     "./server": "./server.ts",
     "./plan-week": "./plan-week/index.ts",
     "./home-todo": "./home-todo/index.ts",
+    "./profile-pace": "./profile-pace/index.ts",
     "./notifications": "./notifications/index.ts",
     "./coach-conversation-starters": "./coach-conversation-starters.ts",
     "./reactions": "./reactions.ts",

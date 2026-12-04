@@ -1,4 +1,4 @@
-import type { Activity, Plan, User } from "@/core/types";
+import type { Activity, ActivityEntry, Plan, User } from "@/core/types";
 import type { FeedItem } from "../timeline/types";
 export interface ProfileScreenProps {
   username?: string;
@@ -13,9 +13,21 @@ export interface AchievementBadgeProps {
   count: number;
   onPress: () => void;
 }
+export interface ProfilePlanCardProps {
+  plan: Plan;
+  entries: ActivityEntry[];
+  own: boolean;
+  selected: boolean;
+  onPress: () => void;
+}
 export type ProfileRow =
-  | { id: string; type: "plan"; plan: Plan }
-  | { id: string; type: "unplanned"; activities: Activity[] }
+  | { id: string; type: "plans"; plans: Plan[] }
+  | {
+      id: string;
+      type: "activity-grid";
+      activities: Activity[];
+      activeDaysLast4Weeks: number;
+    }
   | { id: string; type: "history"; item: FeedItem };
 export type ProfileDetail =
   | "points"

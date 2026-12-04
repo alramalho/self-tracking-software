@@ -22,13 +22,14 @@ import type { AchievementGlowProps } from "./types";
 const MovingGradient = Animated.createAnimatedComponent(RadialGradient);
 
 /** The PWA's ten-second border glimmer, with a quiet static state for Reduce Motion. */
-export function AchievementGlow({ color }: AchievementGlowProps) {
+export function AchievementGlow({ color, radius = 16 }: AchievementGlowProps) {
   const c = useColors(),
     focused = useIsFocused(),
     reduced = useReducedMotion();
   const id = useId().replace(/[^a-zA-Z0-9]/g, "");
   const [size, setSize] = useState({ width: 0, height: 0 });
   const progress = useSharedValue(0);
+  const darkTint = color === "#84cc16" ? "#365314" : "#92400e";
   useEffect(() => {
     if (focused && !reduced)
       progress.value = withRepeat(
@@ -63,8 +64,8 @@ export function AchievementGlow({ color }: AchievementGlowProps) {
               <Stop offset="0.45" stopColor={color} stopOpacity={0} />
               <Stop
                 offset="1"
-                stopColor={c.dark ? "#92400e" : color}
-                stopOpacity={c.dark ? 0.4 : 0.16}
+                stopColor={c.dark ? darkTint : color}
+                stopOpacity={c.dark ? 0.38 : 0.14}
               />
             </LinearGradient>
             <MovingGradient
@@ -82,7 +83,7 @@ export function AchievementGlow({ color }: AchievementGlowProps) {
           <Rect
             width={size.width}
             height={size.height}
-            rx={16}
+            rx={radius}
             fill={`url(#${id}bg)`}
           />
           <Rect
@@ -90,7 +91,7 @@ export function AchievementGlow({ color }: AchievementGlowProps) {
             y={1}
             width={size.width - 2}
             height={size.height - 2}
-            rx={15}
+            rx={Math.max(0, radius - 1)}
             fill="none"
             stroke={`url(#${id}shine)`}
             strokeWidth={2}

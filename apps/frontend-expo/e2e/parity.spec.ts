@@ -90,9 +90,15 @@ test("grid selects a date with both activities and retains pause styling", async
   await expect(
     page
       .getByTestId("profile-screen")
+      .getByTestId("profile-plan-card")
+      .filter({ visible: true }),
+  ).toHaveCount(1);
+  await expect(
+    page
+      .getByTestId("profile-screen")
       .getByTestId("activity-heatmap")
       .filter({ visible: true }),
-  ).toHaveCount(2);
+  ).toHaveCount(1);
 });
 test("edits and deletes an entry with cache refresh", async ({ page }) => {
   await page

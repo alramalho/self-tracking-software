@@ -13,6 +13,9 @@ export const Heatmap = memo(function Heatmap(props: HeatmapProps) {
   const c = useColors();
   const gap = props.compact ? 2 : 6;
   const columnWidth = CELL + gap;
+  const showWeekCompletion = Boolean(props.plan);
+  const todayColor = props.unified ? c.text : "#FF0000";
+  const selectedColor = props.unified ? c.accent : "#0066FF";
   const model = useMemo(
     () => buildHeatmap(props),
     [
@@ -174,12 +177,12 @@ export const Heatmap = memo(function Heatmap(props: HeatmapProps) {
                         bottom: 0,
                         borderRadius: 4,
                         borderWidth:
-                          day.today || day.key === selected ? 2 : 1.5,
+                          day.today || day.key === selected ? (props.unified ? 1.5 : 2) : 1.5,
                         borderColor:
                           day.key === selected
-                            ? "#0066FF"
+                            ? selectedColor
                             : day.today
-                              ? "#FF0000"
+                              ? todayColor
                               : c.dark
                                 ? "#FBBF24"
                                 : "#F59E0B",
@@ -194,32 +197,34 @@ export const Heatmap = memo(function Heatmap(props: HeatmapProps) {
               ))}
               {/* Full week: 🔥. One session short: a small faded flame, the streak held.
                   Tapping it explains the streak. */}
-              <Pressable
-                accessibilityRole={props.plan ? "button" : undefined}
-                accessibilityLabel={`${
-                  week.completed
-                    ? "Week completed"
-                    : week.held
-                      ? "One session short, streak held"
-                      : "Week incomplete"
-                }${props.plan ? ". How streaks work" : ""}`}
-                disabled={!props.plan || !(week.completed || week.held)}
-                hitSlop={{ top: 6, bottom: 14 }}
-                onPress={() => setExplaining(true)}
-              >
-                <Text
-                  style={{
-                    width: CELL,
-                    height: 24,
-                    fontSize: week.held ? 12 : 18,
-                    lineHeight: 24,
-                    textAlign: "center",
-                    opacity: week.held ? 0.45 : 1,
-                  }}
+              {showWeekCompletion && (
+                <Pressable
+                  accessibilityRole={props.plan ? "button" : undefined}
+                  accessibilityLabel={`${
+                    week.completed
+                      ? "Week completed"
+                      : week.held
+                        ? "One session short, streak held"
+                        : "Week incomplete"
+                  }${props.plan ? ". How streaks work" : ""}`}
+                  disabled={!props.plan || !(week.completed || week.held)}
+                  hitSlop={{ top: 6, bottom: 14 }}
+                  onPress={() => setExplaining(true)}
                 >
-                  {week.completed || week.held ? "🔥" : ""}
-                </Text>
-              </Pressable>
+                  <Text
+                    style={{
+                      width: CELL,
+                      height: 24,
+                      fontSize: week.held ? 12 : 18,
+                      lineHeight: 24,
+                      textAlign: "center",
+                      opacity: week.held ? 0.45 : 1,
+                    }}
+                  >
+                    {week.completed || week.held ? "🔥" : ""}
+                  </Text>
+                </Pressable>
+              )}
             </View>
           )}
         />
@@ -238,17 +243,19 @@ export const Heatmap = memo(function Heatmap(props: HeatmapProps) {
               position: "absolute",
               right: 0,
               top: "50%",
-              width: 32,
-              height: 32,
-              borderRadius: 16,
+              marginTop: -12,
+              width: 28,
+              height: 28,
+              borderRadius: 14,
               borderWidth: 1,
               borderColor: c.border,
-              backgroundColor: c.soft,
+              backgroundColor: c.card,
               alignItems: "center",
               justifyContent: "center",
+              opacity: 0.9,
             }}
           >
-            <ChevronRight size={22} color={c.text} />
+            <ChevronRight size={18} color={c.muted} />
           </Pressable>
         )}
       </View>
@@ -264,35 +271,57 @@ export const Heatmap = memo(function Heatmap(props: HeatmapProps) {
         accessibilityRole="button"
         accessibilityState={{ expanded: legendExpanded }}
         onPress={() => setLegendExpanded(!legendExpanded)}
-        style={[s.row, { minHeight: 44 }]}
+        style={[
+          s.row,
+          {
+            minHeight: props.compact ? 32 : 44,
+            gap: props.compact ? 6 : 10,
+          },
+        ]}
       >
         {legendExpanded ? (
-          <ChevronUp color={c.text} size={25} />
+          <ChevronUp
+            color={props.compact ? c.muted : c.text}
+            size={props.compact ? 16 : 25}
+          />
         ) : (
-          <ChevronDown color={c.text} size={25} />
+          <ChevronDown
+            color={props.compact ? c.muted : c.text}
+            size={props.compact ? 16 : 25}
+          />
         )}
-        <Heading>Legend</Heading>
+        {props.compact ? (
+          <Text style={{ fontSize: 13, fontWeight: "600", color: c.muted }}>
+            Legend ({props.activities.length})
+          </Text>
+        ) : (
+          <Heading>Legend</Heading>
+        )}
       </Pressable>
       {legendExpanded && (
-        <View style={{ gap: 12 }}>
+        <View style={{ gap: props.compact ? 8 : 12 }}>
           <View style={s.row}>
             <View
               style={{
-                width: 16,
-                height: 16,
-                borderWidth: 2,
-                borderColor: "#FF0000",
+                width: 14,
+                height: 14,
+                borderRadius: 3,
+                borderWidth: 1.5,
+                borderColor: todayColor,
               }}
             />
             <View
               style={{
-                width: 16,
-                height: 16,
-                borderWidth: 2,
-                borderColor: "#0066FF",
+                width: 14,
+                height: 14,
+                borderRadius: 3,
+                borderWidth: 1.5,
+                borderColor: selectedColor,
               }}
             />
-            <Copy>Today / Selected</Copy>
+            <Text style={{ fontSize: 13, color: c.muted }}>
+              Today / Selected
+            </Text>
           </View>
           {!!props.plan?.pauseHistory?.length && <Copy>▧ Paused</Copy>}
           {props.activities.map((activity, index) => (
@@ -300,15 +329,15 @@ export const Heatmap = memo(function Heatmap(props: HeatmapProps) {
               key={activity.id}
               onPress={() => props.onActivityPress?.(activity)}
               accessibilityRole={props.onActivityPress ? "button" : undefined}
-              style={[s.row, { minHeight: 44 }]}
+              style={[s.row, { minHeight: props.compact ? 32 : 44 }]}
             >
-              <View style={{ flexDirection: "row" }}>
+              <View style={{ flexDirection: "row", borderRadius: 3, overflow: "hidden" }}>
                 {[0, 1, 2, 3, 4].map((level) => (
                   <View
                     key={level}
                     style={{
-                      width: 16,
-                      height: 16,
+                      width: props.compact ? 12 : 16,
+                      height: props.compact ? 12 : 16,
                       backgroundColor: activityColor(
                         index,
                         level,
@@ -319,9 +348,9 @@ export const Heatmap = memo(function Heatmap(props: HeatmapProps) {
                   />
                 ))}
               </View>
-              <Copy>
+              <Text style={{ fontSize: 13, color: c.text }}>
                 {activity.emoji} {activity.title}
-              </Copy>
+              </Text>
             </Pressable>
           ))}
         </View>

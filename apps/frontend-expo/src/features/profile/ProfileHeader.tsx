@@ -312,35 +312,43 @@ export function ProfileHeader({ user, own, current }: ProfileHeaderProps) {
         </View>
       </View>
       {!own && (
-        <View style={[s.row, { flexWrap: "wrap" }]}>
-          <Button secondary busy={chat.isPending} onPress={() => chat.mutate()}>
-            Message
-          </Button>
+        <View style={[s.row, { gap: 10 }]}>
+          <View style={{ flex: 1 }}>
+            <Button secondary busy={chat.isPending} onPress={() => chat.mutate()}>
+              Message
+            </Button>
+          </View>
           {!friend &&
             (received ? (
               <>
-                <Button
-                  busy={connection.isPending}
-                  onPress={() => connection.mutate("accept")}
-                >
-                  Accept
-                </Button>
-                <Button
-                  secondary
-                  busy={connection.isPending}
-                  onPress={() => connection.mutate("reject")}
-                >
-                  Decline
-                </Button>
+                <View style={{ flex: 1 }}>
+                  <Button
+                    busy={connection.isPending}
+                    onPress={() => connection.mutate("accept")}
+                  >
+                    Accept
+                  </Button>
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Button
+                    secondary
+                    busy={connection.isPending}
+                    onPress={() => connection.mutate("reject")}
+                  >
+                    Decline
+                  </Button>
+                </View>
               </>
             ) : (
-              <Button
-                disabled={sent}
-                busy={connection.isPending}
-                onPress={() => connection.mutate("send")}
-              >
-                {sent ? "Request Sent" : "Add Friend"}
-              </Button>
+              <View style={{ flex: 1 }}>
+                <Button
+                  disabled={sent}
+                  busy={connection.isPending}
+                  onPress={() => connection.mutate("send")}
+                >
+                  {sent ? "Request Sent" : "Add Friend"}
+                </Button>
+              </View>
             ))}
         </View>
       )}

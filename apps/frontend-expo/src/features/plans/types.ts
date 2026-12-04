@@ -106,6 +106,7 @@ export interface SteppedProgressProps {
 
 export interface AchievementGlowProps {
   color: string;
+  radius?: number;
 }
 export type PlanDrawerView = "settings" | "pause" | "delete";
 export interface PlanDrawerProps {

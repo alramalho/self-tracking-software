@@ -65,6 +65,7 @@ export interface StreakExplainerProps {
 }
 export interface HeatmapProps extends HeatmapInput {
   compact?: boolean;
+  unified?: boolean;
   onEntryPress?: (entry: ActivityEntry) => void;
   onActivityPress?: (activity: Activity) => void;
   testID?: string;

@@ -32,6 +32,7 @@ import { getCoachAvatar } from "@/lib/coachPersonality";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { type ActivityEntry } from "@tsw/prisma";
+import { buildUnifiedProfileSummary } from "@tsw/prisma/profile-pace";
 import { type PlanProgressData } from "@tsw/prisma/types";
 import { subDays } from "date-fns";
 import {
@@ -355,27 +356,24 @@ function ProfilePage() {
     }
   };
 
-  const activitiesNotInPlans = useMemo(() => {
-    const plansActivityIds = new Set(
-      profileActivePlans?.flatMap((plan) =>
-        plan.activities?.map((a) => a.id)
-      ) || []
-    );
+  const [selectedPlanId, setSelectedPlanId] = useState<string | undefined>(
+    undefined
+  );
 
-    const activitiesNotInPlans = profileData?.activities?.filter(
-      (activity) =>
-        !plansActivityIds.has(activity.id) &&
-        profileData?.activityEntries?.some(
-          (entry) => entry.activityId === activity.id
-        )
-    );
+  const sortedActivePlans = useMemo(
+    () => (profileActivePlans ? sortPlansByPersonOrder(profileActivePlans) : []),
+    [profileActivePlans]
+  );
 
-    return activitiesNotInPlans;
-  }, [
-    profileActivePlans,
-    profileData?.activities,
-    profileData?.activityEntries,
-  ]);
+  const selectedPlan = useMemo(
+    () => sortedActivePlans.find((plan) => plan.id === selectedPlanId),
+    [sortedActivePlans, selectedPlanId]
+  );
+
+  const unifiedSummary = useMemo(
+    () => buildUnifiedProfileSummary(activities, activityEntries),
+    [activities, activityEntries]
+  );
 
   const hasPendingReceivedConnectionRequest = useMemo(() => {
     return currentUserReceivedConnectionRequests?.some((request) => {
@@ -838,15 +836,15 @@ function ProfilePage() {
           <div className="flex flex-col items-start p-3">
             {/* Action buttons */}
             {!isOwnProfile && (
-              <div className="flex space-x-3">
+              <div className="flex w-full gap-2.5 px-1">
                 {/* Message button - always show for non-own profiles */}
                 <Button
                   size="sm"
                   variant="outline"
-                  className="px-6 rounded-full"
+                  className="flex-1 h-10 rounded-2xl"
                   onClick={() => setShowMessagePopover(true)}
                 >
-                  <MessageCircle className="h-4 w-4 mr-1" />
+                  <MessageCircle className="h-4 w-4 mr-1.5" />
                   Message
                 </Button>
 
@@ -857,7 +855,7 @@ function ProfilePage() {
                       <>
                         <Button
                           size="sm"
-                          className="bg-green-600 hover:bg-green-700 text-white px-6 rounded-full"
+                          className="flex-1 h-10 rounded-2xl bg-green-600 hover:bg-green-700 text-white"
                           onClick={() =>
                             acceptFriendRequest({
                               id: profileData.id,
@@ -871,7 +869,7 @@ function ProfilePage() {
                         <Button
                           size="sm"
                           variant="outline"
-                          className="px-6 rounded-full"
+                          className="flex-1 h-10 rounded-2xl"
                           onClick={() =>
                             rejectFriendRequest({
                               id: profileData.id,
@@ -885,19 +883,19 @@ function ProfilePage() {
                       </>
                     ) : (
                       <Button
-                        className="px-8 rounded-full bg-black text-white hover:bg-foreground/90"
+                        className="flex-1 h-10 rounded-2xl bg-black text-white hover:bg-foreground/90"
                         size="sm"
                         onClick={handleSendConnectionRequest}
                         disabled={hasPendingSentConnectionRequest}
                       >
                         {hasPendingSentConnectionRequest ? (
                           <>
-                            <Check size={16} className="mr-2" />
+                            <Check size={16} className="mr-1.5" />
                             Request Sent
                           </>
                         ) : (
                           <>
-                            <UserPlus size={16} className="mr-2" />
+                            <UserPlus size={16} className="mr-1.5" />
                             Add Friend
                           </>
                         )}
@@ -935,42 +933,36 @@ function ProfilePage() {
 
             {/* Tabs */}
             <Tabs defaultValue="plans" className="w-full mb-2">
-              <TabsList className="grid w-full h-13 grid-cols-2">
-                <TabsTrigger value="plans">
-                  <div className="flex flex-row gap-2 py-[2px] items-center">
-                    <BarChart3 size={20} />
-                    <span>Plans</span>
-                  </div>
+              <TabsList className="grid w-full h-12 grid-cols-2 rounded-full bg-muted p-1">
+                <TabsTrigger value="plans" className="rounded-full text-sm font-semibold">
+                  Overview
                 </TabsTrigger>
-                <TabsTrigger value="history">
-                  <div className="flex flex-row gap-2 py-[2px] items-center">
-                    <History size={20} />
-                    <span>History</span>
-                  </div>
+                <TabsTrigger value="history" className="rounded-full text-sm font-semibold">
+                  History
                 </TabsTrigger>
               </TabsList>
 
               <TabsContent value="plans">
-                <div className="space-y-4 mt-4">
-                  {profileActivePlans &&
-                    profileActivePlans.length > 0 &&
-                    sortPlansByPersonOrder(profileActivePlans).map((plan) => (
-                      <ProfilePlanCard
-                        key={plan.id}
-                        plan={plan as any}
-                        activities={activities}
-                        activityEntries={activityEntries}
-                        isOwnProfile={isOwnProfile}
-                        onBadgeClick={(badgeType) =>
-                          setBadgeExplainer({
-                            open: true,
-                            planIds: [plan.id],
-                            badgeType,
-                          })
-                        }
-                      />
-                    ))}
-                  {(!profileActivePlans || profileActivePlans.length === 0) && (
+                <div className="space-y-3.5 mt-4">
+                  {sortedActivePlans.length > 0 && (
+                    <div className="space-y-2.5">
+                      {sortedActivePlans.map((plan) => (
+                        <ProfilePlanCard
+                          key={plan.id}
+                          plan={plan as any}
+                          activityEntries={activityEntries}
+                          isOwnProfile={isOwnProfile}
+                          selected={selectedPlan?.id === plan.id}
+                          onSelect={() =>
+                            setSelectedPlanId((currentId) =>
+                              currentId === plan.id ? undefined : plan.id
+                            )
+                          }
+                        />
+                      ))}
+                    </div>
+                  )}
+                  {sortedActivePlans.length === 0 && (
                     <div className="space-y-4 py-8 text-center">
                       <p className="text-muted-foreground">
                         {isOwnProfile
@@ -980,19 +972,59 @@ function ProfilePage() {
                       {isOwnProfile && !isUserPremium && <CoachUpgradeTeaser />}
                     </div>
                   )}
-                  {activitiesNotInPlans && activitiesNotInPlans.length > 0 && (
-                    <>
-                      <Divider className="w-full" text="Activities 👇" />
-                      <ActivityGridRenderer
-                        activities={activitiesNotInPlans}
-                        activityEntries={activityEntries.filter((entry) =>
-                          entry.activityId && activitiesNotInPlans
-                            .map((a) => a.id)
-                            .includes(entry.activityId)
+                  {(unifiedSummary.activities.length > 0 ||
+                    sortedActivePlans.length > 0) && (
+                    <div className="rounded-[20px] border border-border bg-card p-4 space-y-3">
+                      <div className="flex items-center justify-between gap-2">
+                        <h3 className="text-base font-semibold text-foreground truncate">
+                          {selectedPlan
+                            ? `${selectedPlan.emoji || "🎯"} ${selectedPlan.goal}`
+                            : "Activity"}
+                        </h3>
+                        {selectedPlan ? (
+                          <div className="flex items-center gap-3 shrink-0">
+                            {isOwnProfile && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  navigate({
+                                    to: "/plans",
+                                    search: { selectedPlan: selectedPlan.id } as any,
+                                  })
+                                }
+                                className="text-[13px] font-semibold text-primary hover:opacity-80"
+                              >
+                                Open
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => setSelectedPlanId(undefined)}
+                              className="text-[13px] font-semibold text-muted-foreground hover:text-foreground"
+                            >
+                              All
+                            </button>
+                          </div>
+                        ) : (
+                          <span className="text-[13px] text-muted-foreground tabular-nums shrink-0">
+                            {unifiedSummary.activeDaysLast4Weeks}{" "}
+                            {unifiedSummary.activeDaysLast4Weeks === 1
+                              ? "active day"
+                              : "active days"}{" "}
+                            · 4 wks
+                          </span>
                         )}
+                      </div>
+                      <ActivityGridRenderer
+                        activities={
+                          selectedPlan
+                            ? ((selectedPlan.activities ?? []) as any)
+                            : unifiedSummary.activities
+                        }
+                        activityEntries={activityEntries}
                         endDate={endDate}
                       />
-                    </>
+                    </div>
                   )}
                 </div>
               </TabsContent>

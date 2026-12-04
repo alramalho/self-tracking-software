@@ -13,15 +13,16 @@ import {
   RefreshControl,
   View,
 } from "react-native";
+import { router } from "expo-router";
+import { buildUnifiedProfileSummary } from "@tsw/prisma/profile-pace";
 import { Text } from "@/components/typography/Text";
-import { ChartColumn, History, ChevronLeft } from "lucide-react-native";
+import { ChevronLeft } from "lucide-react-native";
 import { ProfileGlow } from "@/components/ProfileGlow";
+import { radii } from "@/components/radii";
 import { SafeAreaView } from "react-native-safe-area-context";
 import {
   IconButton,
-  Button,
   Copy,
-  Heading,
   Panel,
   Status,
   s,
@@ -35,14 +36,15 @@ import {
   useActivities,
   useTimeline,
 } from "@/data/queries";
-import { PlanCard } from "../plans/PlanCard";
 import { Heatmap } from "../plans/Heatmap";
 import { FeedCard } from "../timeline/FeedCard";
 import { EntryEditor } from "../activities/EntryEditor";
 import { CheckinsCard, HealthCard } from "./PrivateCards";
 import { ProfileHeader } from "./ProfileHeader";
+import { ProfilePlanCard } from "./ProfilePlanCard";
 import type { ActivityEntry, User } from "@/core/types";
 import type { ProfileRow, ProfileScreenProps } from "./types";
+
 export default function ProfileScreen({ username }: ProfileScreenProps) {
   const current = useCurrentUser();
   const own = !username || username === current.data?.username;
@@ -52,6 +54,7 @@ export default function ProfileScreen({ username }: ProfileScreenProps) {
   const myPlans = usePlans(own);
   const timeline = useTimeline();
   const [tab, setTab] = useState<"plans" | "history">("plans");
+  const [selectedPlanId, setSelectedPlanId] = useState<string>();
   const [editing, setEditing] = useState<ActivityEntry>();
   const c = useColors();
   const reveal = useRevealViewport();
@@ -91,10 +94,38 @@ export default function ProfileScreen({ username }: ProfileScreenProps) {
     [user?.activityEntries],
   );
   // Someone else's profile sends 40 detailed entries (history) plus a light full history,
-  // so their plan grids can scroll back as far as yours do.
+  // so their plan grids and weekly pace can look back as far as yours do.
   const gridEntries = useMemo(
-    () => [...new Map([...(user?.gridEntries ?? []), ...entries].map((e) => [e.id, e])).values()],
+    () => [
+      ...new Map(
+        [...(user?.gridEntries ?? []), ...entries].map((e) => [e.id, e]),
+      ).values(),
+    ],
     [user?.gridEntries, entries],
+  );
+  const activePlans = useMemo(
+    () =>
+      (user?.plans ?? [])
+        .filter(
+          (p) =>
+            !p.deletedAt &&
+            !p.archivedAt &&
+            (!p.finishingDate || new Date(p.finishingDate) > new Date()),
+        )
+        .sort(
+          (a, b) =>
+            (a.sortOrder ?? 999) - (b.sortOrder ?? 999) ||
+            new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
+        ),
+    [user?.plans],
+  );
+  const selectedPlan = useMemo(
+    () => activePlans.find((plan) => plan.id === selectedPlanId),
+    [activePlans, selectedPlanId],
+  );
+  const unified = useMemo(
+    () => buildUnifiedProfileSummary(user?.activities ?? [], gridEntries),
+    [user?.activities, gridEntries],
   );
   const rows = useMemo<ProfileRow[]>(() => {
     if (!user) return [];
@@ -119,42 +150,21 @@ export default function ProfileScreen({ username }: ProfileScreenProps) {
       ].sort((a, b) => b.date - a.date);
       return history.map((item) => ({ type: "history", id: item.id, item }));
     }
-    const plans = (user.plans ?? [])
-      .filter(
-        (p) =>
-          !p.deletedAt &&
-          !p.archivedAt &&
-          (!p.finishingDate || new Date(p.finishingDate) > new Date()),
-      )
-      .sort(
-        (a, b) =>
-          (a.sortOrder ?? 999) - (b.sortOrder ?? 999) ||
-          new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
-      );
-    const inPlans = new Set(
-      plans.flatMap((p) => p.activities.map((a) => a.id)),
-    );
-    const logged = new Set(gridEntries.map((e) => e.activityId));
-    const unplanned = (user.activities ?? []).filter(
-      (a) => !a.deletedAt && !inPlans.has(a.id) && logged.has(a.id),
-    );
-    return [
-      ...plans.map((plan) => ({ id: plan.id, type: "plan" as const, plan })),
-      ...(unplanned.length
-        ? [
-            {
-              id: "unplanned",
-              type: "unplanned" as const,
-              activities: unplanned,
-            },
-          ]
-        : []),
-    ];
-  }, [user, entries, gridEntries, tab]);
+    const items: ProfileRow[] = [];
+    if (activePlans.length) {
+      items.push({ id: "profile-plans", type: "plans", plans: activePlans });
+    }
+    if (unified.activities.length || activePlans.length) {
+      items.push({
+        id: "profile-activity-grid",
+        type: "activity-grid",
+        activities: unified.activities,
+        activeDaysLast4Weeks: unified.activeDaysLast4Weeks,
+      });
+    }
+    return items;
+  }, [user, entries, tab, activePlans, unified]);
   const { refresh, refreshing } = useRefresh(
-    "metrics",
-    "metric-entries",
-    "health",
     ...(own
       ? [
           "current-user",
@@ -172,22 +182,40 @@ export default function ProfileScreen({ username }: ProfileScreenProps) {
         testID="profile-screen"
         collapsable={false}
         edges={
-          own && Platform.OS === "ios" ? ["left", "right"] : ["top", "left", "right"]
+          own && Platform.OS === "ios"
+            ? ["left", "right"]
+            : ["top", "left", "right"]
         }
         style={{ flex: 1, backgroundColor: c.bg }}
       >
         <ProfileGlow />
-        {!own && <View style={{ flexDirection: "row", alignItems: "center", paddingHorizontal: 16, paddingVertical: 8 }}>
-          <IconButton label="Back" icon={ChevronLeft} onPress={goBack} />
-          <Text style={{ fontSize: 18, fontWeight: "600", color: c.text, marginLeft: 8 }}>Profile</Text>
-        </View>}
+        {!own && (
+          <View
+            style={{
+              flexDirection: "row",
+              alignItems: "center",
+              paddingHorizontal: 16,
+              paddingVertical: 8,
+            }}
+          >
+            <IconButton label="Back" icon={ChevronLeft} onPress={goBack} />
+            <Text
+              style={{
+                fontSize: 18,
+                fontWeight: "600",
+                color: c.text,
+                marginLeft: 8,
+              }}
+            >
+              Profile
+            </Text>
+          </View>
+        )}
         <FlatList<ProfileRow>
           onScroll={reveal.check}
           onContentSizeChange={reveal.check}
           scrollEventThrottle={100}
           alwaysBounceVertical
-          // Both profiles scroll clear of the floating tab bar; the list starts
-          // below the safe area on someone else's profile, so no top inset is added.
           contentInsetAdjustmentBehavior="automatic"
           data={rows}
           keyExtractor={(row) => row.id}
@@ -195,7 +223,7 @@ export default function ProfileScreen({ username }: ProfileScreenProps) {
           initialNumToRender={4}
           maxToRenderPerBatch={4}
           windowSize={7}
-          ItemSeparatorComponent={() => <View style={{ height: 16 }} />}
+          ItemSeparatorComponent={() => <View style={{ height: 14 }} />}
           refreshControl={
             <RefreshControl
               refreshing={refreshing}
@@ -204,7 +232,7 @@ export default function ProfileScreen({ username }: ProfileScreenProps) {
             />
           }
           ListHeaderComponent={
-            <View style={{ gap: 16, marginBottom: 16 }}>
+            <View style={{ gap: 14, marginBottom: 14 }}>
               <Status
                 loading={!user && (current.isPending || profile.isPending)}
                 error={
@@ -230,42 +258,45 @@ export default function ProfileScreen({ username }: ProfileScreenProps) {
                       <HealthCard />
                     </Reveal>
                   )}
-                  <View style={[s.row, { gap: 0, marginTop: 12 }]}>
+                  <View
+                    accessibilityRole="tablist"
+                    style={{
+                      flexDirection: "row",
+                      backgroundColor: c.soft,
+                      borderRadius: 24,
+                      padding: 4,
+                      gap: 4,
+                      marginTop: 4,
+                    }}
+                  >
                     {(["plans", "history"] as const).map((value) => {
-                      const Icon = value === "plans" ? ChartColumn : History;
+                      const active = tab === value;
+                      const label = value === "plans" ? "Overview" : "History";
                       return (
                         <Pressable
                           key={value}
-                          accessibilityRole="button"
+                          accessibilityRole="tab"
                           testID={`profile-tab-${value}`}
-                          accessibilityLabel={
-                            value === "plans" ? "Plans" : "History"
-                          }
-                          accessibilityState={{ selected: tab === value }}
+                          accessibilityLabel={label}
+                          accessibilityState={{ selected: active }}
                           onPress={() => setTab(value)}
                           style={{
                             flex: 1,
-                            flexDirection: "row",
+                            minHeight: 40,
                             alignItems: "center",
                             justifyContent: "center",
-                            gap: 8,
-                            paddingVertical: 16,
-                            borderBottomWidth: 2,
-                            borderColor: tab === value ? c.text : c.border,
+                            borderRadius: 20,
+                            backgroundColor: active ? c.card : "transparent",
                           }}
                         >
-                          <Icon
-                            size={20}
-                            color={tab === value ? c.text : c.muted}
-                          />
                           <Text
                             style={{
                               fontSize: 14,
                               fontWeight: "600",
-                              color: tab === value ? c.text : c.muted,
+                              color: active ? c.text : c.muted,
                             }}
                           >
-                            {value === "plans" ? "Plans" : "History"}
+                            {label}
                           </Text>
                         </Pressable>
                       );
@@ -277,25 +308,131 @@ export default function ProfileScreen({ username }: ProfileScreenProps) {
           }
           renderItem={({ item }) => (
             <Reveal id={`profile-${tab}-${item.id}`}>
-              {item.type === "plan" ? (
-                <PlanCard
-                  plan={item.plan}
-                  entries={gridEntries}
-                  own={own}
-                  premium={current.data?.planType === "PLUS"}
-                />
-              ) : item.type === "history" ? (
-                <FeedCard item={item.item} />
-              ) : (
-                <Panel>
-                  <Heading>Non-plan activities</Heading>
+              {item.type === "plans" ? (
+                <View style={{ gap: 10 }}>
+                  {item.plans.map((plan) => (
+                    <ProfilePlanCard
+                      key={plan.id}
+                      plan={plan}
+                      entries={gridEntries}
+                      own={own}
+                      selected={selectedPlan?.id === plan.id}
+                      onPress={() =>
+                        setSelectedPlanId((currentId) =>
+                          currentId === plan.id ? undefined : plan.id,
+                        )
+                      }
+                    />
+                  ))}
+                </View>
+              ) : item.type === "activity-grid" ? (
+                <Panel
+                  testID="profile-activity-grid"
+                  style={{
+                    borderRadius: radii.card,
+                    padding: 16,
+                    gap: 12,
+                  }}
+                >
+                  <View
+                    style={{
+                      flexDirection: "row",
+                      alignItems: "center",
+                      justifyContent: "space-between",
+                      gap: 8,
+                    }}
+                  >
+                    <Text
+                      numberOfLines={1}
+                      style={{
+                        flex: 1,
+                        fontSize: 16,
+                        fontWeight: "600",
+                        color: c.text,
+                      }}
+                    >
+                      {selectedPlan
+                        ? `${selectedPlan.emoji || "🎯"} ${selectedPlan.goal}`
+                        : "Activity"}
+                    </Text>
+                    {selectedPlan ? (
+                      <View
+                        style={{
+                          flexDirection: "row",
+                          alignItems: "center",
+                          gap: 12,
+                        }}
+                      >
+                        {own && (
+                          <Pressable
+                            accessibilityRole="button"
+                            accessibilityLabel={`Open ${selectedPlan.goal}`}
+                            onPress={() =>
+                              router.push({
+                                pathname: "/(tabs)/plans",
+                                params: { selectedPlan: selectedPlan.id },
+                              })
+                            }
+                          >
+                            <Text
+                              style={{
+                                fontSize: 13,
+                                fontWeight: "600",
+                                color: c.accent,
+                              }}
+                            >
+                              Open
+                            </Text>
+                          </Pressable>
+                        )}
+                        <Pressable
+                          accessibilityRole="button"
+                          accessibilityLabel="Show all activities"
+                          onPress={() => setSelectedPlanId(undefined)}
+                        >
+                          <Text
+                            style={{
+                              fontSize: 13,
+                              fontWeight: "600",
+                              color: c.muted,
+                            }}
+                          >
+                            All
+                          </Text>
+                        </Pressable>
+                      </View>
+                    ) : (
+                      <Text
+                        style={{
+                          fontSize: 13,
+                          color: c.muted,
+                          fontVariant: ["tabular-nums"],
+                        }}
+                      >
+                        {item.activeDaysLast4Weeks}{" "}
+                        {item.activeDaysLast4Weeks === 1
+                          ? "active day"
+                          : "active days"}{" "}
+                        · 4 wks
+                      </Text>
+                    )}
+                  </View>
                   <Heatmap
-                    activities={item.activities}
+                    activities={
+                      selectedPlan
+                        ? (selectedPlan.activities ?? [])
+                        : item.activities
+                    }
                     entries={gridEntries}
+                    plan={selectedPlan}
+                    compact
+                    unified
                     onEntryPress={own ? setEditing : undefined}
                     premium={current.data?.planType === "PLUS"}
                   />
                 </Panel>
+              ) : (
+                <FeedCard item={item.item} />
               )}
             </Reveal>
           )}

@@ -1,10 +1,8 @@
-import PlanActivityEntriesRenderer from "@/components/PlanActivityEntriesRenderer";
+import { useMemo } from "react";
+import { computePlanPace } from "@tsw/prisma/profile-pace";
 import { ShineBorder } from "@/components/ui/shine-border";
 import { cn } from "@/lib/utils";
-import { Medal, Pencil, Sprout } from "lucide-react";
-import { type Activity, type ActivityEntry } from "@tsw/prisma";
-import { useNavigate } from "@tanstack/react-router";
-import { Button } from "@/components/ui/button";
+import { type ActivityEntry } from "@tsw/prisma";
 import { type CompletePlan } from "@/contexts/plans";
 
 interface ProfilePlanCardProps {
@@ -14,176 +12,145 @@ interface ProfilePlanCardProps {
       lifestyleAchievement?: { isAchieved: boolean } | null;
     } | null;
   };
-  activities: Activity[];
   activityEntries: ActivityEntry[];
   isOwnProfile: boolean;
-  onBadgeClick: (badgeType: "habits" | "lifestyles" | null) => void;
+  selected?: boolean;
+  onSelect?: () => void;
 }
 
 export function ProfilePlanCard({
   plan,
-  activities,
   activityEntries,
   isOwnProfile,
-  onBadgeClick,
+  selected = false,
+  onSelect,
 }: ProfilePlanCardProps) {
-  const navigate = useNavigate();
+  const pace = useMemo(
+    () =>
+      computePlanPace(
+        {
+          id: plan.id,
+          createdAt: plan.createdAt,
+          outlineType: plan.outlineType,
+          timesPerWeek: plan.timesPerWeek,
+          activities: plan.activities,
+          pauseHistory: (plan as any).pauseHistory,
+        },
+        activityEntries
+      ),
+    [plan, activityEntries]
+  );
 
-  // Check achievements from inline progress data
   const habitAchieved = plan.progress?.habitAchievement?.isAchieved ?? false;
   const lifestyleAchieved =
     plan.progress?.lifestyleAchievement?.isAchieved ?? false;
 
-  // Determine shine color and gradient based on achievement
   const shineColor = lifestyleAchieved
-    ? "#f59e0b" // amber-500
+    ? "#f59e0b"
     : habitAchieved
-    ? "#84cc16" // lime-500
-    : null;
+      ? "#84cc16"
+      : null;
 
   const bgClass = lifestyleAchieved
-    ? "bg-gradient-to-br from-card via-cardto-amber-50/80 dark:to-amber-900/40"
+    ? "bg-gradient-to-br from-card via-card to-amber-50/70 dark:to-amber-900/30"
     : habitAchieved
-    ? "bg-gradient-to-br from-card via-card to-green-50/80 dark:to-lime-900/40"
-    : "bg-card";
+      ? "bg-gradient-to-br from-card via-card to-lime-50/70 dark:to-lime-900/30"
+      : "bg-card";
 
-  const shadowClass = lifestyleAchieved
-    ? "shadow-lg shadow-amber-200/50 dark:shadow-amber-900/30"
-    : habitAchieved
-    ? "shadow-lg shadow-lime-200/50 dark:shadow-lime-900/30"
-    : "shadow-none";
+  const targetText =
+    plan.outlineType === "TIMES_PER_WEEK" && plan.timesPerWeek
+      ? `Goal ${plan.timesPerWeek}/wk`
+      : null;
+
+  const statusTag = (plan as any).isPaused
+    ? { label: "Paused", className: "text-amber-600 dark:text-amber-400" }
+    : lifestyleAchieved
+      ? { label: "Lifestyle", className: "text-amber-500" }
+      : habitAchieved
+        ? { label: "Habit", className: "text-lime-500" }
+        : plan.visibility === "PRIVATE" && isOwnProfile
+          ? { label: "Private", className: "text-muted-foreground" }
+          : null;
+
+  const metaParts = [targetText, pace.windowLabel].filter(Boolean) as string[];
 
   return (
-    <div className={cn("relative rounded-2xl bg-card", shadowClass, bgClass)}>
-      {/* Shine border for achievements - positioned absolutely to wrap entire card */}
+    <button
+      type="button"
+      onClick={onSelect}
+      aria-pressed={selected}
+      className={cn(
+        "relative w-full text-left rounded-[20px] transition-opacity hover:opacity-90",
+        bgClass
+      )}
+    >
       {shineColor && (
-        <div className="absolute inset-0 z-50 pointer-events-none">
+        <div className="absolute inset-0 z-20 pointer-events-none">
           <ShineBorder
             shineColor={shineColor}
             borderWidth={2}
             duration={10}
-            className="rounded-2xl"
+            className="rounded-[20px]"
           />
         </div>
       )}
 
-      {/* Card content wrapper */}
-      <div className="relative rounded-2xl border border-border overflow-hidden">
-        {/* Background image section with gradient fade */}
+      <div
+        className={cn(
+          "relative rounded-[20px] border overflow-hidden",
+          selected
+            ? "border-primary ring-1 ring-primary/40"
+            : shineColor
+              ? "border-transparent"
+              : "border-border"
+        )}
+      >
         {plan.backgroundImageUrl && (
-          <div className="relative h-32 w-full">
+          <div className="absolute inset-0 pointer-events-none">
             <img
               src={plan.backgroundImageUrl}
               alt=""
-              className="absolute inset-0 w-full h-full object-cover"
+              className="w-full h-full object-cover opacity-20 dark:opacity-25"
             />
-            {/* Gradient overlay - fades from transparent to card background */}
-            <div className="absolute inset-0 bg-gradient-to-b from-transparent via-card/60 to-card" />
+            <div className="absolute inset-0 bg-gradient-to-r from-card/95 via-card/75 to-card/90" />
           </div>
         )}
 
-        {/* Card content */}
-        <div
-          className={cn(
-            "p-4",
-            plan.backgroundImageUrl ? "-mt-8" : "mt-3",
-            !plan.backgroundImageUrl && bgClass
-          )}
-        >
-          {/* Header section - emphasized when background image is present */}
-          <div
-            className={cn(
-              "flex flex-row items-center gap-2 mb-2 relative z-10",
-              plan.backgroundImageUrl
-            )}
-          >
-            <span className="text-5xl">{plan.emoji}</span>
-            <div className="flex flex-col gap-0 flex-1">
-              <div className="flex flex-row items-center gap-2 flex-wrap">
-                <h3
-                  className={cn(
-                    "text-lg font-semibold inline-flex items-center gap-3",
-                    plan.backgroundImageUrl && "drop-shadow-sm"
-                  )}
-                >
-                  {plan.goal}
-
-                  <div className="flex items-center gap-1">
-                    {/* Edit button - inline with title text */}
-                    {isOwnProfile && (
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        onClick={() => navigate({ to: "/edit-plan/$planId", params: { planId: plan.id! } })}
-                        className="h-5 w-5 text-foreground/90 inline-flex"
-                      >
-                        <Pencil size={20} />
-                      </Button>
-                    )}
-
-                    {/* Achievement badges - inline with title text */}
-                    {lifestyleAchieved && (
-                      <span
-                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-100 dark:bg-amber-900/30 cursor-pointer"
-                        onClick={() => onBadgeClick("lifestyles")}
-                      >
-                        <Medal size={20} className="text-amber-500" />
-                        <span className="text-sm font-medium text-amber-500">
-                          Lifestyle
-                        </span>
-                      </span>
-                    )}
-                    {habitAchieved && !lifestyleAchieved && (
-                      <span
-                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-lime-100 dark:bg-lime-900/30 cursor-pointer"
-                        onClick={() => onBadgeClick("habits")}
-                      >
-                        <Sprout size={20} className="text-lime-500" />
-                        <span className="text-sm font-medium text-lime-500">
-                          Habit
-                        </span>
-                      </span>
-                    )}
-                  </div>
-                </h3>
-
-                {(plan.visibility === "PRIVATE" || plan.visibility === "LOGS_ONLY") && isOwnProfile && (
-                  <span className="text-xs px-2 py-0.5 rounded-full bg-muted text-muted-foreground border">
-                    {plan.visibility === "PRIVATE" ? "Hidden" : "Plan hidden"}
+        <div className="relative z-10 flex items-center gap-3 px-4 py-3.5 min-h-[74px]">
+          <span className="text-[30px] leading-none shrink-0">
+            {plan.emoji || "🎯"}
+          </span>
+          <div className="flex-1 min-w-0">
+            <p className="text-base font-semibold leading-snug text-foreground line-clamp-2">
+              {plan.goal}
+            </p>
+            <p className="text-[13px] text-muted-foreground truncate mt-0.5">
+              {metaParts.join(" · ")}
+              {statusTag && (
+                <>
+                  {metaParts.length > 0 ? " · " : ""}
+                  <span className={cn("font-semibold", statusTag.className)}>
+                    {statusTag.label}
                   </span>
-                )}
-              </div>
-              {plan.outlineType == "TIMES_PER_WEEK" && (
-                <span
-                  className={cn(
-                    "text-sm text-muted-foreground",
-                    plan.backgroundImageUrl && "drop-shadow-sm"
-                  )}
-                >
-                  {plan.timesPerWeek} times per week
-                </span>
+                </>
               )}
-              {plan.outlineType == "SPECIFIC" && (
-                <span
-                  className={cn(
-                    "text-sm text-muted-foreground",
-                    plan.backgroundImageUrl && "drop-shadow-sm"
-                  )}
-                >
-                  Custom plan
-                </span>
-              )}
-            </div>
+            </p>
           </div>
-
-          <PlanActivityEntriesRenderer
-            plan={plan as any}
-            activities={activities}
-            activityEntries={activityEntries}
-          />
+          <div className="shrink-0 text-right pl-1">
+            <span className="text-[22px] font-bold tabular-nums text-foreground">
+              {pace.valueLabel}
+            </span>
+            <span
+              className={cn(
+                "text-xs font-medium text-muted-foreground",
+                pace.unitLabel.startsWith("/") ? "ml-0.5" : "ml-1"
+              )}
+            >
+              {pace.unitLabel}
+            </span>
+          </div>
         </div>
       </div>
-
-    </div>
+    </button>
   );
 }
