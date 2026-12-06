@@ -1,5 +1,5 @@
 import { ChevronDown, ChevronUp, ChevronRight } from "lucide-react-native";
-import { memo, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { FlatList, Pressable, View } from "react-native";
 import Animated, {
   FadeIn,
@@ -11,7 +11,7 @@ import { Text } from "@/components/typography/Text";
 import { format } from "date-fns";
 import { dayKey, dateLabel } from "@/core/dates";
 import { Button, Copy, Heading, s, useColors } from "@/components/ui";
-import { activityColor, buildHeatmap } from "./grid-model";
+import { activityColor, buildHeatmap, todayScrollOffset } from "./grid-model";
 import type { GridWeek, HeatmapProps } from "./grid-types";
 import { StreakExplainer } from "./StreakExplainer";
 const CELL = 20;
@@ -38,6 +38,7 @@ export const Heatmap = memo(function Heatmap(props: HeatmapProps) {
   const [selected, setSelected] = useState<string>();
   const [explaining, setExplaining] = useState(false);
   const list = useRef<FlatList<GridWeek>>(null);
+  const userScrolled = useRef(false);
   const todayIndex = Math.max(
     0,
     model.weeks.findIndex((w) => w.days.some((d) => d.today)),
@@ -45,7 +46,33 @@ export const Heatmap = memo(function Heatmap(props: HeatmapProps) {
   const current = model.weeks
     .flatMap((w) => w.days)
     .find((d) => d.key === selected);
-  const [width, setWidth] = useState(300);
+  const [listWidth, setListWidth] = useState(0);
+
+  const scrollToToday = useCallback(
+    (animated: boolean) => {
+      if (listWidth <= 0 || model.weeks.length === 0) return;
+      const offset = todayScrollOffset(
+        todayIndex,
+        model.weeks.length,
+        columnWidth,
+        listWidth,
+      );
+      list.current?.scrollToOffset({ offset, animated });
+    },
+    [listWidth, todayIndex, model.weeks.length, columnWidth],
+  );
+
+  // Reset user scroll override when dataset/plan changes so today stays in view.
+  useEffect(() => {
+    userScrolled.current = false;
+  }, [props.plan?.id, model.weeks.length, todayIndex]);
+
+  useEffect(() => {
+    if (userScrolled.current || listWidth <= 0) return;
+    const frame = requestAnimationFrame(() => scrollToToday(false));
+    return () => cancelAnimationFrame(frame);
+  }, [scrollToToday, listWidth, props.plan?.id]);
+
   return (
     <View testID={props.testID ?? "activity-heatmap"} style={{ gap: 12 }}>
       {!props.compact && (
@@ -60,11 +87,7 @@ export const Heatmap = memo(function Heatmap(props: HeatmapProps) {
             secondary
             onPress={() => {
               setSelected(dayKey(new Date()));
-              list.current?.scrollToIndex({
-                index: todayIndex,
-                viewPosition: 0.7,
-                animated: true,
-              });
+              scrollToToday(true);
             }}
           >
             Today
@@ -76,7 +99,6 @@ export const Heatmap = memo(function Heatmap(props: HeatmapProps) {
           s.row,
           { alignItems: "flex-start", gap: props.compact ? 8 : 12 },
         ]}
-        onLayout={(e) => setWidth(e.nativeEvent.layout.width)}
       >
         <View
           style={{
@@ -105,10 +127,13 @@ export const Heatmap = memo(function Heatmap(props: HeatmapProps) {
           style={{ flex: 1 }}
           data={model.weeks}
           keyExtractor={(w) => w.key}
-          initialScrollIndex={Math.max(
-            0,
-            todayIndex - Math.floor(width / columnWidth) + 3,
-          )}
+          onLayout={(e) => setListWidth(e.nativeEvent.layout.width)}
+          onContentSizeChange={() => {
+            if (!userScrolled.current) scrollToToday(false);
+          }}
+          onScrollBeginDrag={() => {
+            userScrolled.current = true;
+          }}
           getItemLayout={(_, i) => ({
             length: columnWidth,
             offset: columnWidth * i,
@@ -239,13 +264,7 @@ export const Heatmap = memo(function Heatmap(props: HeatmapProps) {
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Scroll to current week"
-            onPress={() =>
-              list.current?.scrollToIndex({
-                index: todayIndex,
-                viewPosition: 0.7,
-                animated: true,
-              })
-            }
+            onPress={() => scrollToToday(true)}
             style={{
               position: "absolute",
               right: 0,

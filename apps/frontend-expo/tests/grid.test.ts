@@ -1,6 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { activityColor, buildHeatmap } from "../src/features/plans/grid-model";
+import {
+  activityColor,
+  buildHeatmap,
+  todayScrollOffset,
+} from "../src/features/plans/grid-model";
 import { buildPlanWeekProjection } from "@tsw/prisma/plan-week";
 import { mergeTimeline } from "../src/features/timeline/model";
 import {
@@ -177,4 +181,17 @@ test("shared activity entries spanning pagination render once with both particip
     new Set([items[0].entry?.id, items[0].sharedEntries?.[0].entry?.id]).size,
     2,
   );
+});
+
+test("todayScrollOffset keeps today visible near the right edge across narrow and wide grids", () => {
+  // 27 weeks * 22px = 594px content, 290px viewport -> maxOffset 304px; today at index 25 stays inside [304..594]
+  const offset = todayScrollOffset(25, 27, 22, 290);
+  assert.equal(offset, 304);
+  assert.ok(25 * 22 >= offset && (25 + 1) * 22 <= offset + 290);
+
+  // Short 6-week grid fits inside viewport -> offset stays 0
+  assert.equal(todayScrollOffset(4, 6, 22, 290), 0);
+
+  // Unmeasured viewport -> safe 0
+  assert.equal(todayScrollOffset(25, 27, 22, 0), 0);
 });

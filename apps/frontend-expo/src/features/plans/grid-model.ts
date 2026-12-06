@@ -112,6 +112,24 @@ export function buildHeatmap({
   }
   return { weeks, historyLimited, startDate: start, endDate: end };
 }
+
+/**
+ * Computes the horizontal FlatList scroll offset that keeps `todayIndex`
+ * cleanly visible near the right edge of the heatmap viewport.
+ */
+export function todayScrollOffset(
+  todayIndex: number,
+  totalWeeks: number,
+  columnWidth: number,
+  viewportWidth: number,
+): number {
+  if (viewportWidth <= 0 || totalWeeks <= 0 || columnWidth <= 0) return 0;
+  const maxOffset = Math.max(0, totalWeeks * columnWidth - viewportWidth);
+  const clampedToday = Math.max(0, Math.min(todayIndex, totalWeeks - 1));
+  const trailingWeeks = clampedToday < totalWeeks - 1 ? 2 : 1;
+  const desired = (clampedToday + trailingWeeks) * columnWidth - viewportWidth;
+  return Math.max(0, Math.min(maxOffset, desired));
+}
 const colors = [
   ["#9AE6B4", "#68D391", "#48BB78", "#38A169", "#2F855A"],
   ["#BEE3F8", "#90CDF4", "#63B3ED", "#4299E1", "#3182CE"],

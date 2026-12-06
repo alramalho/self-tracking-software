@@ -223,11 +223,15 @@ const BaseHeatmapRenderer: React.FC<BaseHeatmapRendererProps> = ({
 
   // Show the current week by default without changing the page's vertical scroll.
   useEffect(() => {
+    const frame = requestAnimationFrame(() => scrollTodayIntoHeatmapView());
     const timeoutId = setTimeout(() => {
       scrollTodayIntoHeatmapView();
-    }, 100);
-    return () => clearTimeout(timeoutId);
-  }, [heatmapData.length, scrollTodayIntoHeatmapView]);
+    }, 120);
+    return () => {
+      cancelAnimationFrame(frame);
+      clearTimeout(timeoutId);
+    };
+  }, [heatmapData.length, activities.length, scrollTodayIntoHeatmapView]);
 
   // Use Intersection Observer to detect when today's cell is visible
   useEffect(() => {
