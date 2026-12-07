@@ -6,6 +6,7 @@ import { Text } from "@/components/typography/Text";
 import { radii } from "@/components/radii";
 import { useColors } from "@/components/ui";
 import { AchievementGlow } from "../plans/AchievementGlow";
+import { isPrivatePause, pauseNote } from "../plans/pause";
 import type { ProfilePlanCardProps } from "./types";
 
 export function ProfilePlanCard({
@@ -27,8 +28,16 @@ export function ProfilePlanCard({
       ? `Goal ${plan.timesPerWeek}/wk`
       : null;
 
+  const note = plan.isPaused ? pauseNote(plan) : null;
+  const privatePause = plan.isPaused && own && isPrivatePause(plan);
+  const pausedTag = privatePause
+    ? "Paused · Private"
+    : note
+      ? `Paused · ${note}`
+      : "Paused";
+
   const statusTag = plan.isPaused
-    ? { label: "Paused", color: "#d97706" }
+    ? { label: pausedTag, color: "#d97706" }
     : lifestyle
       ? { label: "Lifestyle", color: "#f59e0b" }
       : habit

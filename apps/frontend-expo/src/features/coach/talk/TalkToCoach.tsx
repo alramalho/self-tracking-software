@@ -6,7 +6,7 @@ import { router } from "expo-router";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Text } from "@/components/typography/Text";
 import { Status, useColors } from "@/components/ui";
-import { useCurrentUser } from "@/data/queries";
+import { useCurrentUser, usePlan, usePlans } from "@/data/queries";
 import { VoiceTextArea } from "@/features/dictation/VoiceTextArea";
 import { InterviewFrame } from "@/features/onboarding/interview/Frame";
 import { OnboardingButton } from "@/features/onboarding/interview/OnboardingButton";
@@ -16,12 +16,11 @@ import { hellyThumbsUp } from "@/features/coach/avatar";
 import { dismissPlanNotifications } from "@/native/notifications/dismiss";
 import { VoiceLogDrawer } from "@/features/voice-log/VoiceLogDrawer";
 import { voiceLogActivityKey } from "@/features/voice-log/types";
-import { usePlan } from "@/data/queries";
 import { useConnectivity } from "@/features/offline/connectivity";
 import { OfflineBanner } from "@/features/offline/OfflineBanner";
 import { dayLabel, endQuiet, nextTurn, openingQuestion, pausePlan, todayKey } from "./service";
 import { OfferCard } from "./OfferCard";
-import type { PauseOffer, TalkAnswered, TalkToCoachProps, TalkTurn } from "./types";
+import type { PauseOffer, PauseSubmission, PauseVisibility, TalkAnswered, TalkToCoachProps, TalkTurn } from "./types";
 
 /** Screens in a conversation: at most two questions, then the coach's last word. */
 const SCREENS = 3;
@@ -30,39 +29,65 @@ const SCREENS = 3;
  * Talk to coach: one screen per turn, like onboarding. The coach writes each screen (a line, maybe one
  * question); the person answers in their own words or by voice. Nothing is sent in their name.
  */
-export function TalkToCoach({ planId, reason, missed }: TalkToCoachProps) {
+export function TalkToCoach({ planId, planIds, reason, missed }: TalkToCoachProps) {
   const c = useColors();
   const { isOffline } = useConnectivity();
   const client = useQueryClient();
   const personality = useCurrentUser().data?.coachPersonality;
   const coach = coachIdentity(personality);
+  const targetPlanIds = planIds && planIds.length ? [...new Set(planIds)] : [planId];
   const [answered, setAnswered] = useState<TalkAnswered[]>([]);
   const [turn, setTurn] = useState<TalkTurn | null>(() => openingQuestion(reason));
   const [answer, setAnswer] = useState("");
   // "Log it": the sessions they already said are saved ("card"), or the voice note asks what they did ("voice").
   const [logging, setLogging] = useState<"card" | "voice" | null>(null);
-  // The pause they accepted.
-  const [paused, setPaused] = useState<PauseOffer | null>(null);
+  // The pause they accepted, plus visibility & public note choices before accepting (defaults to PRIVATE).
+  const [paused, setPaused] = useState<(Omit<PauseOffer, "note"> & { visibility: PauseVisibility; note?: string | null; count: number }) | null>(null);
+  const [visibility, setVisibility] = useState<PauseVisibility>("PRIVATE");
+  const [pauseNote, setPauseNote] = useState("");
   const plan = usePlan(planId).data;
+  const allPlans = usePlans().data ?? [];
   const ask = useMutation({
     mutationFn: async ({ text, notSure }: { text: string; notSure: boolean }) => {
       const turns = turn ? [...answered, { say: turn.say, answer: notSure ? "Not sure yet" : text }] : answered;
-      return { next: await nextTurn(planId, { reason, turns, notSure, missed }), turns };
+      return {
+        next: await nextTurn(planId, {
+          reason,
+          ...(targetPlanIds.length > 1 ? { planIds: targetPlanIds } : {}),
+          turns,
+          notSure,
+          missed,
+        }),
+        turns,
+      };
     },
     onSuccess: ({ next, turns }) => {
-      // The last screen: the server has answered the alert, so its notification goes too.
-      if (next.ask === "none") void dismissPlanNotifications(planId);
+      // The last screen: the server has answered the alert(s), so their notifications go too.
+      if (next.ask === "none") {
+        for (const id of targetPlanIds) void dismissPlanNotifications(id);
+        void client.invalidateQueries({ queryKey: ["follow-through"] });
+      }
+      if (next.pause) {
+        setVisibility("PRIVATE");
+        setPauseNote(next.pause.note ?? "");
+      }
       setAnswered(turns);
       setTurn(next);
       setAnswer("");
     },
   });
-  const undo = useMutation({ mutationFn: () => endQuiet(planId), onSuccess: () => close() });
+  const undo = useMutation({ mutationFn: () => endQuiet(planId, targetPlanIds), onSuccess: () => close() });
   const pause = useMutation({
-    mutationFn: (offer: PauseOffer) => pausePlan(planId, offer),
-    onSuccess: ({ from, until }) => {
-      setPaused({ from, until });
-      // The plan card and calendar show the pause straight away.
+    mutationFn: (submission: PauseSubmission) => pausePlan(planId, submission),
+    onSuccess: (res, vars) => {
+      setPaused({
+        from: res.from,
+        until: res.until,
+        visibility: res.visibility ?? vars.visibility,
+        note: res.note ?? (vars.visibility === "PUBLIC" ? vars.note : null),
+        count: (res.planIds ?? vars.planIds ?? [planId]).length,
+      });
+      // The plan card(s) and calendar show the pause straight away.
       void client.invalidateQueries();
     },
   });
@@ -80,15 +105,41 @@ export function TalkToCoach({ planId, reason, missed }: TalkToCoachProps) {
   const done = turn?.ask === "none";
   // What the coach read from their words and offers to do, all shown before they accept: the sessions, the pause.
   const offeredPause = done && turn?.pause && !paused ? turn.pause : null;
+  const pauseTargetIds = offeredPause?.planIds?.length ? offeredPause.planIds : targetPlanIds;
+  const pausePlans = pauseTargetIds
+    .map((id) => allPlans.find((p) => p.id === id) ?? (plan?.id === id ? plan : undefined))
+    .filter((p): p is NonNullable<typeof p> => !!p);
+  const hasPublicTarget = pausePlans.length === 0 || pausePlans.some((p) => p.visibility !== "PRIVATE");
   const offering = done && (!!turn?.logIt || !!offeredPause);
   // One tap does all of it: the pause first (so the week standing after the log already knows), then the log.
   const accept = async () => {
-    if (offeredPause) await pause.mutateAsync(offeredPause);
+    if (offeredPause) {
+      const effectiveVisibility: PauseVisibility = hasPublicTarget ? visibility : "PRIVATE";
+      await pause.mutateAsync({
+        from: offeredPause.from,
+        until: offeredPause.until,
+        visibility: effectiveVisibility,
+        note: effectiveVisibility === "PUBLIC" ? pauseNote.trim() || undefined : undefined,
+        planIds: pauseTargetIds,
+      });
+    }
     if (turn?.logIt) setLogging(draft ? "card" : "voice");
   };
   const acceptLabel = turn?.logIt
     ? offeredPause ? "Log it and pause" : "Log it"
-    : offeredPause && offeredPause.until >= todayKey() ? `Pause until ${dayLabel(offeredPause.until)}` : "Pause those days";
+    : offeredPause
+      ? hasPublicTarget
+        ? pauseTargetIds.length > 1
+          ? `Pause ${pauseTargetIds.length} plans ${visibility === "PUBLIC" ? "publicly" : "privately"}`
+          : visibility === "PUBLIC"
+            ? "Pause publicly"
+            : "Pause privately"
+        : offeredPause.until >= todayKey()
+          ? pauseTargetIds.length > 1
+            ? `Pause ${pauseTargetIds.length} plans`
+            : `Pause until ${dayLabel(offeredPause.until)}`
+          : "Pause those days"
+      : "Pause those days";
   const reduced = useReducedMotion();
   const approving = !!turn?.commitment && personality !== "STRATEGIST" && !reduced;
   const send = () => answer.trim() && ask.mutate({ text: answer.trim(), notSure: false });
@@ -157,11 +208,27 @@ export function TalkToCoach({ planId, reason, missed }: TalkToCoachProps) {
         {paused && (
           <Text testID="talk-paused" style={{ color: c.muted, fontSize: 17, lineHeight: 25, textAlign: "center" }}>
             {paused.until < todayKey()
-              ? `Paused ${dayLabel(paused.from)} to ${dayLabel(paused.until)}. Your plan shows it.`
-              : `Paused through ${dayLabel(paused.until)}. It picks up again the day after, and I'll check in that morning.`}
+              ? paused.visibility === "PRIVATE"
+                ? `Marked privately for ${dayLabel(paused.from)} to ${dayLabel(paused.until)}. Only you and ${coach.name} see it.`
+                : `Paused ${dayLabel(paused.from)} to ${dayLabel(paused.until)}${paused.note ? ` (“${paused.note}”)` : ""}. Your plan shows it.`
+              : paused.visibility === "PRIVATE"
+                ? `Paused privately through ${dayLabel(paused.until)}. Only you and ${coach.name} see it, and I'll check in the morning after.`
+                : `Paused through ${dayLabel(paused.until)}${paused.note ? ` (“${paused.note}”)` : ""}. Picks up the day after, and I'll check in that morning.`}
           </Text>
         )}
-        {(draft || offeredPause) && <OfferCard draft={draft} pause={offeredPause} />}
+        {(draft || offeredPause) && (
+          <OfferCard
+            draft={draft}
+            pause={offeredPause}
+            pausePlans={pausePlans}
+            coachName={coach.name}
+            showVisibility={hasPublicTarget}
+            visibility={visibility}
+            onVisibilityChange={setVisibility}
+            note={pauseNote}
+            onNoteChange={setPauseNote}
+          />
+        )}
         {turn?.ask === "text" && (
           <VoiceTextArea
             testID="talk-answer"

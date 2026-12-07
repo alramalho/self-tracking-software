@@ -97,6 +97,10 @@ export interface PausePeriod {
   reason?: string | null;
   /** A pause the coach offered: the last paused day (yyyy-MM-dd); it picks up again the day after. */
   until?: string;
+  /** PRIVATE pauses stay visible only to the owner; PUBLIC pauses show on public profiles. */
+  visibility?: "PRIVATE" | "PUBLIC";
+  /** Short, clean note (e.g. "Sick", "Recovering") shown publicly when visibility is PUBLIC, or privately to the owner. */
+  note?: string | null;
 }
 export interface PlanSession {
   id: string;

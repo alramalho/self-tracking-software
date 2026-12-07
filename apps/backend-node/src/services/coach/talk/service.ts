@@ -1,4 +1,4 @@
-import { addDays, format, parseISO, startOfWeek, subWeeks } from "date-fns";
+import { addDays, differenceInCalendarDays, format, parseISO, startOfWeek, subWeeks } from "date-fns";
 import { formatInTimeZone } from "date-fns-tz";
 import { prisma } from "../../../utils/prisma";
 import { logger } from "../../../utils/logger";
@@ -14,7 +14,7 @@ import { checkInTimes, resolveCheckTime, zoned } from "./commitment";
 import { logFromWords } from "./logFromWords";
 import { talkPrompt } from "./prompt";
 import { turnSchema } from "./schema";
-import type { CheckInClock, CheckInTimes, CoachTurn, TalkContext, TalkRequest, TalkTurn } from "./types";
+import type { CheckInClock, CheckInTimes, CoachTurn, TalkContext, TalkPlanContext, TalkRequest, TalkTurn } from "./types";
 
 const MAX_QUESTIONS = 2;
 const MAX_QUIET_DAYS = 30;
@@ -24,12 +24,15 @@ export const MAX_PAUSE_DAYS = 14;
 const ASK_AGAIN_DAYS = 3;
 const REASON_WORDS: Record<TalkRequest["reason"], string> = {
   busy: "I was busy.",
-  sick: "I was tired or sick.",
+  sick: "I've been sick or injured.",
   travel: "I'm travelling.",
   motivation: "I lost motivation.",
   other: "",
   talk: "",
 };
+
+const normalizePlanIds = (primary: string, extra?: string[]) => [...new Set([primary, ...(extra ?? [])].filter(Boolean))];
+const cleanNote = (text?: string) => (text ?? "").replace(/\s+/g, " ").trim().slice(0, 40) || "Recovering";
 
 const sentences = (text: string) => text.replace(/\s*;\s*(\S)/g, (_, c: string) => `. ${c.toUpperCase()}`);
 const words = (text: string, max: number) => sentences(text).trim().split(/\s+/).slice(0, max).join(" ");
@@ -72,14 +75,30 @@ export function pauseOffer(turn: Pick<CoachTurn, "pauseFrom" | "until">, today: 
  */
 const ANY_TIME: CheckInTimes = { earliestToday: "00:00", latest: "22:00", usual: "20:00" };
 
-export function settleTurn(turn: CoachTurn, request: TalkRequest, today: string, times: CheckInTimes = ANY_TIME) {
+export function settleTurn(
+  turn: CoachTurn,
+  request: TalkRequest,
+  today: string,
+  times: CheckInTimes = ANY_TIME,
+  contextPlanIds: string[] = [],
+) {
   const answered = request.turns.length;
   let action = request.notSure ? "ask_again" : turn.action;
   // Did it, didn't log: no question and no date, the app opens logging. The alert counts as answered.
   // It can come with a pause ("gym Monday, the tattoo kept me off before that"): then both are offered.
   const logIt = !request.notSure && (action === "log" || turn.didSessions);
   if (action === "log") action = "none";
-  const pause = action === "pause" ? pauseOffer(turn, today) : null;
+  const basePause = action === "pause" ? pauseOffer(turn, today) : null;
+  const validPlanIds = contextPlanIds.length
+    ? (turn.pausePlanIds ?? []).filter((id) => contextPlanIds.includes(id))
+    : [];
+  const pause = basePause
+    ? {
+        ...basePause,
+        note: cleanNote(turn.pauseNote),
+        planIds: validPlanIds.length ? [...new Set(validPlanIds)] : [...contextPlanIds],
+      }
+    : null;
   if (action === "pause") action = "none";
   const limit = action === "commit" ? MAX_COMMIT_DAYS : MAX_QUIET_DAYS;
   let until = dayWithin(turn.until, today, limit) ? turn.until : "";
@@ -115,36 +134,66 @@ export function settleTurn(turn: CoachTurn, request: TalkRequest, today: string,
   return { shown, quiet, commitDay, over: ask === "none" };
 }
 
-async function talkContext(userId: string, planId: string): Promise<TalkContext & { clock: CheckInClock }> {
-  const [user, plan, row] = await Promise.all([
+async function talkContext(userId: string, requestedPlanIds: string[]): Promise<TalkContext & { clock: CheckInClock; planIds: string[] }> {
+  const [user, ownedPlans, row] = await Promise.all([
     prisma.user.findUniqueOrThrow({ where: { id: userId }, select: { timezone: true, coachPersonality: true } }),
-    prisma.plan.findFirst({
-      where: { id: planId, userId, deletedAt: null },
-      select: { goal: true, emoji: true, timesPerWeek: true, activities: { select: { id: true, title: true } } },
+    prisma.plan.findMany({
+      where: { id: { in: requestedPlanIds }, userId, deletedAt: null },
+      select: { id: true, goal: true, emoji: true, timesPerWeek: true, createdAt: true, activities: { select: { id: true, title: true } } },
     }),
     prisma.coachingState.findUnique({ where: { userId }, select: { data: true } }),
   ]);
-  if (!plan) throw new FollowThroughInputError("Plan not found");
-  const last = await prisma.activityEntry.findFirst({
-    where: { userId, deletedAt: null, activityId: { in: plan.activities.map((a) => a.id) } },
-    orderBy: { datetime: "desc" },
-    select: { datetime: true },
-  });
-  const history = await recentTalk(userId, planId, timezoneOf(row, user.timezone, planId));
-  const support = (row?.data as FollowThroughState | undefined)?.supports?.[planId];
+  const byId = new Map(ownedPlans.map((p) => [p.id, p]));
+  const ordered = requestedPlanIds.map((id) => byId.get(id)).filter((p): p is NonNullable<typeof p> => !!p);
+  const primary = ordered[0];
+  if (!primary) throw new FollowThroughInputError("Plan not found");
+  const support = (row?.data as FollowThroughState | undefined)?.supports?.[primary.id];
   const timezone = support?.timezone || user.timezone || "Europe/Berlin";
   const clock = { timezone, morning: support?.preferences.dayReminderTime ?? "09:00" };
   const coach = getCoachPersonalityConfig(user.coachPersonality);
   const now = new Date();
+  const today = formatInTimeZone(now, timezone, "yyyy-MM-dd");
+  const plans: TalkPlanContext[] = await Promise.all(
+    ordered.map(async (p) => {
+      const last = await prisma.activityEntry.findFirst({
+        where: { userId, deletedAt: null, activityId: { in: p.activities.map((a) => a.id) } },
+        orderBy: { datetime: "desc" },
+        select: { datetime: true },
+      });
+      const lastLog = last ? formatInTimeZone(last.datetime, timezone, "yyyy-MM-dd") : null;
+      const since = lastLog ?? formatInTimeZone(p.createdAt, timezone, "yyyy-MM-dd");
+      const quietDays = Math.max(0, differenceInCalendarDays(parseISO(today), parseISO(since)));
+      return {
+        id: p.id,
+        goal: p.goal,
+        emoji: p.emoji,
+        timesPerWeek: p.timesPerWeek,
+        activities: p.activities.map((a) => a.title),
+        lastLog,
+        quietDays,
+      };
+    }),
+  );
+  const planIds = plans.map((p) => p.id);
+  const history = await recentTalk(userId, planIds, timezoneOf(row, user.timezone, primary.id));
+  const maxQuiet = Math.max(...plans.map((p) => p.quietDays ?? 0));
   return {
     clock,
+    planIds,
     coach: { name: coach.displayName, persona: coach.systemPrompt },
     checkIn: checkInTimes(now, clock),
     morningCheckIn: clock.morning,
-    plan: { goal: plan.goal, emoji: plan.emoji, timesPerWeek: plan.timesPerWeek, activities: plan.activities.map((a) => a.title) },
-    today: formatInTimeZone(now, timezone, "yyyy-MM-dd"),
+    plan: {
+      goal: primary.goal,
+      emoji: primary.emoji,
+      timesPerWeek: primary.timesPerWeek,
+      activities: primary.activities.map((a) => a.title),
+    },
+    plans,
+    today,
     weekday: formatInTimeZone(now, timezone, "EEEE"),
-    lastLog: last ? formatInTimeZone(last.datetime, timezone, "yyyy-MM-dd") : null,
+    lastLog: plans[0].lastLog,
+    quietDays: maxQuiet,
     history,
   };
 }
@@ -156,15 +205,15 @@ const timezoneOf = (row: { data: unknown } | null, userTimezone: string | null, 
   (row?.data as FollowThroughState | undefined)?.supports?.[planId]?.timezone || userTimezone || "Europe/Berlin";
 
 /**
- * What the person and the coach said in the last three weeks about this plan (or with no plan attached),
+ * What the person and the coach said in the last three weeks about these plan(s) (or with no plan attached),
  * oldest first, so the coach doesn't ask again what they already answered.
  */
-async function recentTalk(userId: string, planId: string, timezone: string): Promise<TalkContext["history"]> {
+async function recentTalk(userId: string, planIds: string[], timezone: string): Promise<TalkContext["history"]> {
   const messages = await prisma.message.findMany({
     where: {
       chat: { userId, type: "COACH" },
       createdAt: { gte: new Date(Date.now() - HISTORY_DAYS * 86_400_000) },
-      OR: [{ planId }, { planId: null }],
+      OR: [{ planId: { in: planIds } }, { planId: null }],
       role: { in: ["USER", "COACH"] },
     },
     orderBy: { createdAt: "desc" },
@@ -179,20 +228,22 @@ async function recentTalk(userId: string, planId: string, timezone: string): Pro
 }
 
 /** Both sides land in the coach chat, so the full coach and its history know what was said. */
-async function remember(userId: string, planId: string, said: string, shown: TalkTurn) {
+async function remember(userId: string, planIds: string[], said: string, shown: TalkTurn) {
   const chat = await prisma.chat.findFirst({ where: { userId, type: "COACH" }, orderBy: { updatedAt: "desc" } });
   if (!chat) return;
-  const metadata = { source: "talk_to_coach" };
-  if (said) await prisma.message.create({ data: { chatId: chat.id, planId, role: "USER", senderId: userId, content: said, metadata } });
+  const singlePlanId = planIds.length === 1 ? planIds[0] : null;
+  const metadata = { source: "talk_to_coach", ...(planIds.length > 1 ? { planIds } : {}) };
+  if (said) await prisma.message.create({ data: { chatId: chat.id, planId: singlePlanId, role: "USER", senderId: userId, content: said, metadata } });
   await prisma.message.create({
-    data: { chatId: chat.id, planId, role: "COACH", content: [shown.say, shown.detail].filter(Boolean).join(" "), metadata },
+    data: { chatId: chat.id, planId: singlePlanId, role: "COACH", content: [shown.say, shown.detail].filter(Boolean).join(" "), metadata },
   });
   await prisma.chat.update({ where: { id: chat.id }, data: { updatedAt: new Date() } });
 }
 
-/** One screen of Talk to coach: the coach's line, maybe one question, maybe quieting the plan. */
+/** One screen of Talk to coach: the coach's line, maybe one question, maybe quieting the plan(s). */
 export async function talkTurn(userId: string, planId: string, request: TalkRequest, generate: ObjectGenerator = gatewayGenerator) {
-  const context = await talkContext(userId, planId);
+  const requestedIds = normalizePlanIds(planId, request.planIds);
+  const context = await talkContext(userId, requestedIds);
   const model = planModel("quick");
   const { object } = await generate({
     name: "talkTurn",
@@ -201,6 +252,7 @@ export async function talkTurn(userId: string, planId: string, request: TalkRequ
     prompt: JSON.stringify({
       ...context,
       clock: undefined,
+      planIds: undefined,
       coach: context.coach.name,
       reason: request.reason,
       turns: request.turns,
@@ -209,25 +261,25 @@ export async function talkTurn(userId: string, planId: string, request: TalkRequ
     model,
     effort: effortFor(model),
   });
-  const settled = settleTurn(object, request, context.today, context.checkIn);
-  if (settled.over) await finish(userId, planId, request, settled, context);
+  const settled = settleTurn(object, request, context.today, context.checkIn, context.planIds);
+  if (settled.over) await finish(userId, context.planIds, request, settled, context);
   const { shown } = settled;
   // Did it, didn't log: what they already said becomes the log, when it's sure enough.
   if (shown.logIt) shown.logDraft = await logFromWords(userId, planId, request.turns.map((t) => t.answer).join("\n"));
   const latest = request.turns.at(-1);
   const said = request.notSure ? "Not sure yet." : latest ? latest.answer : REASON_WORDS[request.reason];
-  await remember(userId, planId, said, shown).catch((error) => logger.warn("Talk to coach: chat copy failed", { error }));
+  await remember(userId, context.planIds, said, shown).catch((error) => logger.warn("Talk to coach: chat copy failed", { error }));
   return shown;
 }
 
 /**
- * The conversation is over, so whatever the coach was waiting on is answered: the alert goes quiet
- * (until the committed or return day, or for today), an open nudge is resolved, a missed week counts
+ * The conversation is over, so whatever the coach was waiting on is answered: the alert(s) go quiet
+ * (until the committed or return day, or for the week), open nudges are resolved, missed weeks count
  * as answered on every device, and a committed day (or the morning after a trip) gets its check-in push.
  */
 async function finish(
   userId: string,
-  planId: string,
+  planIds: string[],
   request: TalkRequest,
   settled: ReturnType<typeof settleTurn>,
   context: TalkContext & { clock: CheckInClock },
@@ -235,10 +287,12 @@ async function finish(
   const now = new Date();
   await changeState(userId, async (state) => {
     const monitoring = (state.monitoring ??= monitoringState());
-    if (settled.quiet) monitoring.quiet = { ...monitoring.quiet, [planId]: { ...settled.quiet, at: now.toISOString() } };
-    for (const nudge of monitoring.requests)
-      if (nudge.kind === "nudge" && nudge.planIds.includes(planId) && !nudge.resolvedAt && !nudge.closedAt)
-        nudge.resolvedAt = now.toISOString();
+    for (const id of planIds) {
+      if (settled.quiet) monitoring.quiet = { ...monitoring.quiet, [id]: { ...settled.quiet, at: now.toISOString() } };
+      for (const nudge of monitoring.requests)
+        if (nudge.kind === "nudge" && nudge.planIds.includes(id) && !nudge.resolvedAt && !nudge.closedAt)
+          nudge.resolvedAt = now.toISOString();
+    }
     // One push: on a named day at the check-in time, or the morning after a trip. Skipped once they log.
     const commitment = settled.shown.commitment;
     const awayUntil = settled.quiet?.why === "away" ? settled.quiet.until : null;
@@ -247,38 +301,50 @@ async function finish(
       : awayUntil
         ? { kind: "return" as const, at: zoned(format(addDays(parseISO(awayUntil), 1), "yyyy-MM-dd"), context.clock.morning, context.clock) }
         : null;
-    if (commitment || awayUntil) monitoring.reminders = (monitoring.reminders ?? []).filter((r) => r.planId !== planId || r.sentAt);
-    if (check) monitoring.reminders!.push({ planId, dueAt: check.at.toISOString(), kind: check.kind, bookedAt: now.toISOString() });
+    if (commitment || awayUntil)
+      monitoring.reminders = (monitoring.reminders ?? []).filter((r) => !planIds.includes(r.planId) || r.sentAt);
+    if (check) {
+      // Book on the primary plan so a bundled check-in doesn't fire 3 identical pushes at once.
+      monitoring.reminders!.push({ planId: planIds[0], dueAt: check.at.toISOString(), kind: check.kind, bookedAt: now.toISOString() });
+    }
     if (request.missed) {
       const week = format(startOfWeek(subWeeks(parseISO(context.today), 1)), "yyyy-MM-dd");
       const reason: MissReasonId = request.reason === "talk" ? "other" : request.reason;
-      state.missedWeeks = { ...state.missedWeeks, [planId]: { week, reason, days: [], answeredAt: now.toISOString() } };
+      for (const id of planIds) {
+        state.missedWeeks = { ...state.missedWeeks, [id]: { week, reason, days: [], answeredAt: now.toISOString() } };
+      }
     }
   });
 }
 
 /**
  * "Yes, log it" on a gone-quiet alert, after the logs are saved: like a talk that ended in logging, the
- * alert is answered for the rest of the week and any open nudge about the plan is resolved.
+ * alert is answered for the rest of the week and any open nudge about the plan(s) is resolved.
  */
-export async function caughtUp(userId: string, planId: string) {
+export async function caughtUp(userId: string, planId: string | string[]) {
+  const planIds = Array.isArray(planId) ? [...new Set(planId.filter(Boolean))] : [planId];
   const user = await prisma.user.findUniqueOrThrow({ where: { id: userId }, select: { timezone: true } });
   const now = new Date();
   await changeState(userId, async (state) => {
-    if (!state.supports[planId]) throw new FollowThroughInputError("Plan not found");
-    const timezone = state.supports[planId]?.timezone || user.timezone || "Europe/Berlin";
+    const valid = planIds.filter((id) => !!state.supports[id]);
+    if (!valid.length) throw new FollowThroughInputError("Plan not found");
     const monitoring = (state.monitoring ??= monitoringState());
-    const until = endOfWeek(formatInTimeZone(now, timezone, "yyyy-MM-dd"));
-    monitoring.quiet = { ...monitoring.quiet, [planId]: { until, why: "answered", at: now.toISOString() } };
-    for (const nudge of monitoring.requests)
-      if (nudge.kind === "nudge" && nudge.planIds.includes(planId) && !nudge.resolvedAt && !nudge.closedAt)
-        nudge.resolvedAt = now.toISOString();
+    for (const id of valid) {
+      const timezone = state.supports[id]?.timezone || user.timezone || "Europe/Berlin";
+      const until = endOfWeek(formatInTimeZone(now, timezone, "yyyy-MM-dd"));
+      monitoring.quiet = { ...monitoring.quiet, [id]: { until, why: "answered", at: now.toISOString() } };
+      for (const nudge of monitoring.requests)
+        if (nudge.kind === "nudge" && nudge.planIds.includes(id) && !nudge.resolvedAt && !nudge.closedAt)
+          nudge.resolvedAt = now.toISOString();
+    }
   });
 }
 
 /** "Keep nudging me": undo the quiet a turn just set. */
-export async function endQuiet(userId: string, planId: string) {
+export async function endQuiet(userId: string, planId: string | string[]) {
+  const planIds = Array.isArray(planId) ? planId : [planId];
   await changeState(userId, async (state) => {
-    if (state.monitoring?.quiet) delete state.monitoring.quiet[planId];
+    if (!state.monitoring?.quiet) return;
+    for (const id of planIds) delete state.monitoring.quiet[id];
   });
 }

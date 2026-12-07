@@ -1,12 +1,17 @@
 import { api } from "@/data/api";
-import type { PauseOffer, TalkReason, TalkRequest, TalkTurn } from "./types";
+import type { PauseSubmission, PauseVisibility, TalkReason, TalkRequest, TalkTurn } from "./types";
 
 export const nextTurn = async (planId: string, request: TalkRequest) =>
   (await api.post<TalkTurn>(`/follow-through/plans/${encodeURIComponent(planId)}/talk`, request)).data;
 
-/** The coach's pause, accepted: the plan pauses for those days and picks up again by itself (a past stretch is only written down). */
-export const pausePlan = async (planId: string, pause: PauseOffer) =>
-  (await api.post<{ from: string; until: string; backOn: string }>(`/follow-through/plans/${encodeURIComponent(planId)}/pause`, pause)).data;
+/** The coach's pause, accepted: pauses one or several plans privately or publicly with a note. */
+export const pausePlan = async (planId: string, pause: PauseSubmission) =>
+  (
+    await api.post<{ from: string; until: string; backOn: string; visibility?: PauseVisibility; note?: string | null; planIds?: string[] }>(
+      `/follow-through/plans/${encodeURIComponent(planId)}/pause`,
+      pause,
+    )
+  ).data;
 
 /** Today's yyyy-MM-dd on this phone. */
 export const todayKey = (d = new Date()) =>
@@ -17,8 +22,10 @@ export const dayLabel = (day: string) =>
   new Date(`${day}T12:00:00`).toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" });
 
 /** "Keep nudging me". */
-export const endQuiet = async (planId: string) =>
-  api.delete(`/follow-through/plans/${encodeURIComponent(planId)}/quiet`);
+export const endQuiet = async (planId: string, planIds?: string[]) =>
+  api.delete(`/follow-through/plans/${encodeURIComponent(planId)}/quiet`, {
+    params: planIds && planIds.length > 1 ? { planIds: planIds.join(",") } : undefined,
+  });
 
 /** "Something else" and "Talk to …" start with the person's words, so their first screen needs no call. */
 export const openingQuestion = (reason: TalkReason): TalkTurn | null =>

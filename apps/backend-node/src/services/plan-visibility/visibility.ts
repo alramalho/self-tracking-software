@@ -1,6 +1,40 @@
 import type { Visibility } from "@tsw/prisma";
+import type { PlanPause } from "@tsw/prisma/follow-through";
 import { prisma } from "../../utils/prisma";
 import type { PlanWithActivities } from "./types";
+
+const INTERNAL_PAUSE_REASONS = new Set(["coach", "coach_inactivity"]);
+
+/**
+ * Strip private pauses before returning a plan to anyone other than its owner:
+ * - Private entries leave pauseHistory completely.
+ * - If the currently open pause is PRIVATE, the plan appears active (no Paused tag, no note).
+ * - Public pauses never expose internal markers like "coach" as a user-facing reason.
+ */
+export function redactPrivatePauses<
+  T extends { isPaused?: boolean | null; pauseReason?: string | null; pauseHistory?: unknown },
+>(plan: T): T {
+  const history = Array.isArray(plan.pauseHistory) ? (plan.pauseHistory as PlanPause[]) : null;
+  if (!history) return plan;
+  const open = plan.isPaused ? history.at(-1) : undefined;
+  const publicHistory = history.filter((entry) => entry?.visibility !== "PRIVATE");
+  if (open?.visibility === "PRIVATE") {
+    return {
+      ...plan,
+      isPaused: false,
+      pauseReason: null,
+      pauseHistory: publicHistory,
+    };
+  }
+  const cleanReason =
+    open?.note?.trim() ||
+    (plan.pauseReason && !INTERNAL_PAUSE_REASONS.has(plan.pauseReason) ? plan.pauseReason : null);
+  return {
+    ...plan,
+    pauseReason: plan.isPaused ? cleanReason : null,
+    pauseHistory: publicHistory,
+  };
+}
 
 // What other people see of a plan:
 //   PUBLIC / FRIENDS → the plan and its logs

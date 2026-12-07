@@ -90,6 +90,8 @@ export interface PlanQuiet {
   at: string;
 }
 
+export type PauseVisibility = "PRIVATE" | "PUBLIC";
+
 /** One entry of a plan's pauseHistory. A pause the coach offered has an end: through `until`, back at `resumeAt`. */
 export interface PlanPause {
   pausedAt: string;
@@ -99,6 +101,10 @@ export interface PlanPause {
   until?: string;
   /** When the hourly job picks the plan up again: the start of the day after `until`. */
   resumeAt?: string;
+  /** PRIVATE pauses stay visible only to the plan owner; PUBLIC (and legacy entries) show on public profiles. */
+  visibility?: PauseVisibility;
+  /** Short, clean note (e.g. "Sick", "Recovering") shown publicly when visibility is PUBLIC, or privately to the owner. */
+  note?: string | null;
 }
 
 /** Stored on a silent nudge message; the app shows two buttons until one is used. */

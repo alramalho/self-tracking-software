@@ -78,6 +78,87 @@ export function followThroughFixture(
     }
     return { ok: true };
   }
+  // Three quiet plans matching the Coach tab screenshot: gym (4d), meditate (4d), Chinese (3d).
+  if (path === "/__quiet-bundle") {
+    followThroughFixture("/__follow-through", "POST", {}, state);
+    const day = 86400000;
+    const ago = (n: number) => new Date(Date.now() - n * day).toISOString();
+    const activity = (id: string, title: string, emoji: string, measure: string) => ({
+      id,
+      title,
+      emoji,
+      measure,
+      colorHex: "#f59e0b",
+      userId: "test-user",
+    });
+    const gym = activity("gym", "Gym", "💪", "sessions");
+    const meditate = activity("meditate", "Meditate", "🧘", "minutes");
+    const chinese = activity("chinese", "Chinese", "🇨🇳", "minutes");
+    state.activities = [gym, meditate, chinese];
+    const makePlan = (id: string, goal: string, emoji: string, act: any, order: number) => ({
+      ...state.plans[0],
+      id,
+      goal,
+      emoji,
+      activities: [act],
+      sessions: [],
+      milestones: [],
+      outlineType: "TIMES_PER_WEEK",
+      timesPerWeek: 1,
+      visibility: "PUBLIC",
+      createdAt: ago(30),
+      sortOrder: order,
+      pauseHistory: [],
+      isPaused: false,
+      progress: { weeks: [] },
+    });
+    state.plans = [
+      makePlan("gym", "train 4 times a week", "💪", gym, 0),
+      makePlan("meditate", "Meditate 4x weekly", "🧘", meditate, 1),
+      makePlan("chinese", "Conversational Chinese", "🇨🇳", chinese, 2),
+    ];
+    const entry = (id: string, activityId: string, daysAgo: number, quantity: number) => ({
+      id,
+      activityId,
+      userId: "test-user",
+      datetime: ago(daysAgo),
+      createdAt: ago(daysAgo),
+      quantity,
+      comments: [],
+      reactions: [],
+    });
+    state.entries = [
+      entry("q-gym", "gym", 4, 1),
+      entry("q-med", "meditate", 4, 15),
+      entry("q-zh", "chinese", 3, 20),
+    ];
+    const base = Object.values(support.supports)[0] as any;
+    const coached = (planId: string) => ({
+      ...base,
+      planId,
+      mode: "WEEKLY",
+      weekdays: [],
+      time: null,
+      coaching: { role: "consistency", followUps: true, dataAccess: { workouts: false, sleep: false } },
+    });
+    support.supports = {
+      gym: coached("gym"),
+      meditate: coached("meditate"),
+      chinese: coached("chinese"),
+    };
+    support.monitoring = {
+      reviewed: {},
+      consideredEntries: {},
+      pausedPlanIds: [],
+      requests: [
+        { id: "nudge:gym", planIds: ["gym"], kind: "nudge", createdAt: ago(0.2), requiresReply: true },
+        { id: "nudge:meditate", planIds: ["meditate"], kind: "nudge", createdAt: ago(0.2), requiresReply: true },
+        { id: "nudge:chinese", planIds: ["chinese"], kind: "nudge", createdAt: ago(0.2), requiresReply: true },
+      ],
+    };
+    state.messages = [];
+    return { ok: true };
+  }
   // Homepage coach states: one plan on track (green), one slipping with a prepared nudge (amber),
   // one in its normal rhythm (no ring).
   if (path === "/__plan-nudges") {
@@ -186,14 +267,19 @@ export function followThroughFixture(
   if (talk && method === "POST") {
     const today = new Date().toISOString().slice(0, 10);
     const away = new Date(Date.now() + 4 * 86400000).toISOString().slice(0, 10);
+    const targetIds: string[] = Array.isArray(body.planIds) && body.planIds.length ? [...new Set([talk[1], ...body.planIds])] : [talk[1]];
     const end = (turn: any, why: "away" | "not_sure" | "committed" | "answered", until = today) => {
       support.monitoring = { reviewed: {}, consideredEntries: {}, pausedPlanIds: [], requests: [], ...support.monitoring } as typeof support.monitoring;
-      support.monitoring!.quiet = { ...support.monitoring!.quiet, [talk[1]]: { until, why, at: new Date().toISOString() } };
+      for (const id of targetIds) {
+        support.monitoring!.quiet = { ...support.monitoring!.quiet, [id]: { until, why, at: new Date().toISOString() } };
+      }
       if (body.missed) {
         const week = new Date();
         week.setDate(week.getDate() - week.getDay() - 7);
         const key = `${week.getFullYear()}-${String(week.getMonth() + 1).padStart(2, "0")}-${String(week.getDate()).padStart(2, "0")}`;
-        support.missedWeeks = { ...support.missedWeeks, [talk[1]]: { week: key, reason: body.reason, days: [], answeredAt: new Date().toISOString() } };
+        for (const id of targetIds) {
+          support.missedWeeks = { ...support.missedWeeks, [id]: { week: key, reason: body.reason, days: [], answeredAt: new Date().toISOString() } };
+        }
       }
       return { placeholder: "", quietUntil: null, ...turn, ask: "none" };
     };
@@ -240,7 +326,29 @@ export function followThroughFixture(
     }
     // Their body keeps them from it for a few days: one warm line and the offer to pause.
     if (/tattoo|sprain/i.test(said))
-      return end({ say: "Let the tattoo heal.", detail: "I can pause the plan until Monday.", pause: { from: today, until: dayOffset(3) } }, "answered");
+      return end(
+        {
+          say: "Let the tattoo heal.",
+          detail: "I can pause the plan until Monday.",
+          pause: { from: today, until: dayOffset(3), note: "Fresh tattoo", planIds: [talk[1]] },
+        },
+        "answered",
+      );
+    // Bullshit-exposing: "just tired today" does not explain 4 quiet days -> push back, no pause.
+    if (/just tired|tired today/i.test(said))
+      return ask("One tired day doesn't explain four quiet days.", "What's the smallest session you'll do, and when?", "20 minutes today");
+    // Real sickness with dates: pause all affected plans with a clean public-safe note.
+    if (/flu|sick since|fever/i.test(said))
+      return end(
+        {
+          say: "Rest up and recover.",
+          detail: `I can pause ${targetIds.length > 1 ? `all ${targetIds.length} plans` : "the plan"} while you recover.`,
+          pause: { from: dayOffset(-3), until: dayOffset(2), note: "Sick", planIds: targetIds },
+        },
+        "answered",
+      );
+    if (body.reason === "sick" && !body.turns.length)
+      return ask("Sorry you've been unwell.", "When did it start, and when do you expect to be back?", "Thursday to Tuesday");
     // Did it, didn't log: one line and "Log it", no question.
     if (/been doing it|didn't log/i.test(said))
       return end({ say: "Good, let's get it logged.", detail: "", logIt: true }, "answered");
@@ -261,35 +369,51 @@ export function followThroughFixture(
     }
     return end({ say: "Got it.", detail: "Next session is the one that counts." }, "answered");
   }
-  // "Pause until …" after the coach offered it: the plan pauses through that day, like talk/pause.ts.
+  // "Pause until …" after the coach offered it: pauses one or several plans privately or publicly with a note.
   const pausePlan = path.match(/^\/follow-through\/plans\/([^/]+)\/pause$/);
   if (pausePlan && method === "POST") {
-    const plan = state.plans.find((p: any) => p.id === pausePlan[1]);
+    const ids: string[] = Array.isArray(body.planIds) && body.planIds.length ? [...new Set(body.planIds)] : [pausePlan[1]];
     const now = new Date();
     const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
     const from = body.from ?? today;
     const over = body.until < today;
+    const visibility = body.visibility === "PUBLIC" ? "PUBLIC" : "PRIVATE";
+    const note = typeof body.note === "string" && body.note.trim() ? body.note.trim() : null;
     const back = new Date(`${body.until}T00:00:00`);
     back.setDate(back.getDate() + 1);
-    // A stretch already over is only written down; one still going pauses the plan.
-    plan.isPaused = plan.isPaused || !over;
-    plan.pauseHistory = [
-      ...(plan.pauseHistory ?? []),
-      { pausedAt: new Date(`${from}T00:00:00`).toISOString(), resumedAt: over ? back.toISOString() : null, reason: "coach", until: body.until },
-    ];
-    if (!over) {
-      support.monitoring = { reviewed: {}, consideredEntries: {}, pausedPlanIds: [], requests: [], ...support.monitoring } as typeof support.monitoring;
-      support.monitoring!.quiet = { ...support.monitoring!.quiet, [pausePlan[1]]: { until: body.until, why: "paused", at: new Date().toISOString() } };
+    for (const id of ids) {
+      const plan = state.plans.find((p: any) => p.id === id);
+      if (!plan) continue;
+      plan.isPaused = plan.isPaused || !over;
+      if (!over) plan.pauseReason = note ?? "coach";
+      plan.pauseHistory = [
+        ...(plan.pauseHistory ?? []),
+        {
+          pausedAt: new Date(`${from}T00:00:00`).toISOString(),
+          resumedAt: over ? back.toISOString() : null,
+          reason: "coach",
+          until: body.until,
+          visibility,
+          ...(note ? { note } : {}),
+        },
+      ];
+      if (!over) {
+        support.monitoring = { reviewed: {}, consideredEntries: {}, pausedPlanIds: [], requests: [], ...support.monitoring } as typeof support.monitoring;
+        support.monitoring!.quiet = { ...support.monitoring!.quiet, [id]: { until: body.until, why: "paused", at: new Date().toISOString() } };
+      }
     }
-    return { from, until: body.until, backOn: body.until };
+    return { from, until: body.until, backOn: body.until, visibility, note, planIds: ids };
   }
-  // "Yes, log it" once the logs are saved: the alert is answered for the week.
+  // "Yes, log it" once the logs are saved: the alert(s) are answered for the week.
   const caughtUp = path.match(/^\/follow-through\/plans\/([^/]+)\/caught-up$/);
   if (caughtUp && method === "POST") {
+    const ids: string[] = Array.isArray(body?.planIds) && body.planIds.length ? [...new Set([caughtUp[1], ...body.planIds])] : [caughtUp[1]];
     support.monitoring = { reviewed: {}, consideredEntries: {}, pausedPlanIds: [], requests: [], ...support.monitoring } as typeof support.monitoring;
     const end = new Date();
     end.setDate(end.getDate() + (6 - end.getDay()));
-    support.monitoring!.quiet = { ...support.monitoring!.quiet, [caughtUp[1]]: { until: end.toISOString().slice(0, 10), why: "answered", at: new Date().toISOString() } };
+    for (const id of ids) {
+      support.monitoring!.quiet = { ...support.monitoring!.quiet, [id]: { until: end.toISOString().slice(0, 10), why: "answered", at: new Date().toISOString() } };
+    }
     return { ok: true };
   }
   const quietPlan = path.match(/^\/follow-through\/plans\/([^/]+)\/quiet$/);

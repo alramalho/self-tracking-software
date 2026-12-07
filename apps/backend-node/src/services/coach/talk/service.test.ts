@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { endOfWeek, pauseOffer, settleTurn } from "./service";
-import { talkRequestSchema } from "./schema";
+import { talkPauseRequestSchema, talkRequestSchema } from "./schema";
 import type { CoachTurn } from "./types";
 
 const TODAY = "2026-11-05"; // a Thursday
@@ -14,6 +14,8 @@ const turn = (over: Partial<CoachTurn> = {}): CoachTurn => ({
   until: "",
   checkAt: "",
   pauseFrom: "",
+  pauseNote: "",
+  pausePlanIds: [],
   didSessions: false,
   ...over,
 });
@@ -204,6 +206,79 @@ describe("settleTurn", () => {
   it("turns semicolons into full stops", () => {
     const { shown } = settleTurn(turn({ say: "Motivation slipped; when is your next session?" }), request(), TODAY);
     expect(shown.say).toBe("Motivation slipped. When is your next session?");
+  });
+
+  it("carries a clean pauseNote and validates pausePlanIds against bundled plans", () => {
+    const bundled = ["gym", "meditate", "chinese"];
+    // Physical injury blocks only gym: coach selects only gym.
+    const injury = settleTurn(
+      turn({
+        say: "Rest that shoulder.",
+        detail: "I'll pause gym until Monday. Meditation and Chinese are still on.",
+        ask: "none",
+        action: "pause",
+        pauseFrom: TODAY,
+        until: "2026-11-09",
+        pauseNote: "Shoulder injury",
+        pausePlanIds: ["gym", "unknown-id"],
+      }),
+      request({ reason: "sick", planIds: bundled }),
+      TODAY,
+      undefined,
+      bundled,
+    );
+    expect(injury.shown.pause).toEqual({
+      from: TODAY,
+      until: "2026-11-09",
+      note: "Shoulder injury",
+      planIds: ["gym"],
+    });
+
+    // Flu knocks out everything: empty pausePlanIds defaults to all bundled plans, empty note falls back to Recovering.
+    const flu = settleTurn(
+      turn({
+        say: "Rest up.",
+        detail: "I can pause all three until Monday.",
+        ask: "none",
+        action: "pause",
+        pauseFrom: TODAY,
+        until: "2026-11-09",
+        pauseNote: "",
+        pausePlanIds: [],
+      }),
+      request({ reason: "sick", planIds: bundled }),
+      TODAY,
+      undefined,
+      bundled,
+    );
+    expect(flu.shown.pause).toEqual({
+      from: TODAY,
+      until: "2026-11-09",
+      note: "Recovering",
+      planIds: bundled,
+    });
+  });
+
+  it("defaults coach pause visibility to PRIVATE and allows PUBLIC with note", () => {
+    expect(talkPauseRequestSchema.parse({ until: "2026-11-09" })).toEqual({
+      until: "2026-11-09",
+      visibility: "PRIVATE",
+    });
+    expect(
+      talkPauseRequestSchema.parse({
+        from: "2026-11-05",
+        until: "2026-11-09",
+        visibility: "PUBLIC",
+        note: "Sick",
+        planIds: ["gym", "meditate"],
+      }),
+    ).toEqual({
+      from: "2026-11-05",
+      until: "2026-11-09",
+      visibility: "PUBLIC",
+      note: "Sick",
+      planIds: ["gym", "meditate"],
+    });
   });
 });
 

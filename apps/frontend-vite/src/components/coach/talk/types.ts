@@ -21,9 +21,21 @@ export interface TalkTurn {
 }
 
 /** yyyy-MM-dd, both inclusive. */
+export type PauseVisibility = "PRIVATE" | "PUBLIC";
+
 export interface PauseOffer {
   from: string;
   until: string;
+  note?: string;
+  planIds?: string[];
+}
+
+export interface PauseSubmission {
+  from: string;
+  until: string;
+  visibility: PauseVisibility;
+  note?: string;
+  planIds?: string[];
 }
 
 /** Sessions read from what they told the coach, in the voice note's shape (the same save call takes them). */
@@ -55,6 +67,7 @@ export interface TalkAnswered {
 /** Every screen answered so far, the latest last; empty when a picked reason opens the conversation. */
 export interface TalkRequest {
   reason: TalkReason;
+  planIds?: string[];
   turns: TalkAnswered[];
   notSure: boolean;
   /** The alert was "missed last week": the end of the conversation answers that week. */
@@ -63,6 +76,7 @@ export interface TalkRequest {
 
 export interface TalkToCoachSearch {
   planId: string;
+  planIds?: string;
   reason: TalkReason;
   missed: boolean;
 }

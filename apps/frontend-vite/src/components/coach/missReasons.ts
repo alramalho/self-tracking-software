@@ -5,7 +5,7 @@ import type { MissReason } from "./types";
 /** One-tap answers to "What got in the way?". Each opens Talk to coach (same as the app). */
 export const MISS_REASONS: MissReason[] = [
   { id: "busy", label: "Busy" },
-  { id: "sick", label: "Tired or sick" },
+  { id: "sick", label: "Sick or injured" },
   { id: "travel", label: "Travelling" },
   { id: "motivation", label: "Lost motivation" },
 ];

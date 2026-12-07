@@ -63,9 +63,12 @@ export async function commitVoiceLog(
   );
 }
 
-/** "Yes, log it" on a gone-quiet alert, once the logs are saved: the alert is answered for the week. */
-export async function markCaughtUp(planId: string) {
-  await api.post(`/follow-through/plans/${encodeURIComponent(planId)}/caught-up`, {});
+/** "Yes, log it" on a gone-quiet alert, once the logs are saved: the alert(s) are answered for the week. */
+export async function markCaughtUp(planId: string, planIds?: string[]) {
+  await api.post(
+    `/follow-through/plans/${encodeURIComponent(planId)}/caught-up`,
+    planIds && planIds.length > 1 ? { planIds } : {},
+  );
 }
 
 /** After a "What did you cover?" note on a learning plan: the coach's read, and a suggested change when there is one. */

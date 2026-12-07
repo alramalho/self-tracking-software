@@ -3,6 +3,7 @@ export {
   alertFact,
   alertItem,
   alertTitle,
+  quietBatchFact,
   upcomingTitle,
   coachItems,
   masterOn,

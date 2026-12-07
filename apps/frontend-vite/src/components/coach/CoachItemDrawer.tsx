@@ -1,7 +1,8 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { Check } from "lucide-react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { alertFact } from "@tsw/prisma/follow-through/coach-inbox";
+import { alertFact, quietBatchFact } from "@tsw/prisma/follow-through/coach-inbox";
 import { useApiWithAuth } from "@/api";
 import { ActionDrawer, DrawerButton, DrawerHeader, DrawerOptions } from "@/components/drawer/ActionDrawer";
 import type { DrawerOption } from "@/components/drawer/types";
@@ -61,9 +62,17 @@ export function CoachItemDrawer({ item, onClose, onCheckIn, hideOpenPlan }: Coac
     navigate({ to: "/message-ai" });
   };
   // Every answer to "What got in the way?" opens Talk to coach, one screen at a time.
-  const talkAbout = (planId: string, reason: TalkReason, missed: boolean) => {
+  const talkAbout = (planId: string, reason: TalkReason, missed: boolean, planIds?: string[]) => {
     onClose();
-    navigate({ to: "/talk-to-coach", search: { planId, reason, missed } });
+    navigate({
+      to: "/talk-to-coach",
+      search: {
+        planId,
+        reason,
+        missed,
+        ...(planIds && planIds.length > 1 ? { planIds: planIds.join(",") } : {}),
+      },
+    });
   };
   const openPlan = (planId: string) => {
     onClose();
@@ -72,8 +81,19 @@ export function CoachItemDrawer({ item, onClose, onCheckIn, hideOpenPlan }: Coac
   // "Done some, just not logged?": yes opens logging (the alert is answered for the week), "Not lately" asks why.
   const [notLately, setNotLately] = useState(false);
   const [selectedBatchPlanId, setSelectedBatchPlanId] = useState<string | null>(null);
-  const catchUp = (planId: string, activityId?: string) => {
-    void api.post(`/follow-through/plans/${encodeURIComponent(planId)}/caught-up`, {}).catch(() => {});
+  const [selectedQuietIds, setSelectedQuietIds] = useState<string[]>([]);
+  useEffect(() => {
+    setNotLately(false);
+    setSelectedBatchPlanId(null);
+    setSelectedQuietIds(item?.kind === "quiet_batch" ? item.plans.map((p) => p.plan.id) : []);
+  }, [item?.id]);
+  const catchUp = (planId: string, activityId?: string, planIds?: string[]) => {
+    void api
+      .post(
+        `/follow-through/plans/${encodeURIComponent(planId)}/caught-up`,
+        planIds && planIds.length > 1 ? { planIds } : {},
+      )
+      .catch(() => {});
     logActivity(activityId);
   };
   const logActivity = (activityId?: string) => {
@@ -234,6 +254,84 @@ export function CoachItemDrawer({ item, onClose, onCheckIn, hideOpenPlan }: Coac
               options={[
                 { label: `Talk to ${coach.name}`, onClick: () => talkAbout(plan.id, "talk", missed) },
                 { label: "Open plan", onClick: () => openPlan(plan.id) },
+              ]}
+            />
+          </>
+        );
+      }
+      case "quiet_batch": {
+        const allIds = it.plans.map((p) => p.plan.id);
+        const pickedIds = selectedQuietIds.length ? selectedQuietIds.filter((id) => allIds.includes(id)) : allIds;
+        const activeIds = pickedIds.length ? pickedIds : allIds;
+        const toggleQuietPlan = (id: string) => {
+          setSelectedQuietIds((prev) => {
+            const current = prev.length ? prev : allIds;
+            if (current.includes(id)) return current.length > 1 ? current.filter((x) => x !== id) : current;
+            return [...current, id];
+          });
+        };
+        const singleSelected = activeIds.length === 1 ? it.plans.find((p) => p.plan.id === activeIds[0])?.plan : undefined;
+        const reasons: DrawerOption[] = [
+          ...MISS_REASONS.map((reason) => ({
+            label: reason.label,
+            onClick: () => talkAbout(activeIds[0], reason.id, false, activeIds),
+          })),
+          { label: "Something else", onClick: () => talkAbout(activeIds[0], "other", false, activeIds) },
+        ];
+        return (
+          <>
+            <DrawerHeader emoji="⏳" title={it.title} subtitle={quietBatchFact(it.plans)} />
+            <DrawerOptions
+              label="Applies to"
+              options={it.plans.map((entry) => {
+                const checked = activeIds.includes(entry.plan.id);
+                return {
+                  testId: `coach-quiet-plan-${entry.plan.id}`,
+                  label: `${entry.plan.emoji ?? entry.plan.activities[0]?.emoji ?? "📋"} ${entry.plan.goal}`,
+                  trailing: (
+                    <span className="flex items-center gap-2">
+                      <span className="text-[13px] text-muted-foreground">{entry.quietDays}d</span>
+                      <span
+                        className={`flex h-[22px] w-[22px] items-center justify-center rounded-full ${
+                          checked ? "bg-primary text-primary-foreground" : "border border-border"
+                        }`}
+                      >
+                        {checked && <Check className="h-3.5 w-3.5" strokeWidth={2.8} />}
+                      </span>
+                    </span>
+                  ),
+                  onClick: () => toggleQuietPlan(entry.plan.id),
+                };
+              })}
+            />
+            {notLately ? (
+              <DrawerOptions label="What got in the way?" options={reasons} />
+            ) : (
+              <DrawerOptions
+                label="Done some, just not logged?"
+                options={[
+                  {
+                    testId: "coach-item-log",
+                    label: "Yes, log it",
+                    onClick: () =>
+                      catchUp(
+                        activeIds[0],
+                        singleSelected && singleSelected.activities.length === 1
+                          ? singleSelected.activities[0]?.id
+                          : undefined,
+                        activeIds,
+                      ),
+                  },
+                  { testId: "coach-item-not-lately", label: "Not lately", onClick: () => setNotLately(true) },
+                ]}
+              />
+            )}
+            <DrawerOptions
+              options={[
+                { label: `Talk to ${coach.name}`, onClick: () => talkAbout(activeIds[0], "talk", false, activeIds) },
+                ...(singleSelected && !hideOpenPlan
+                  ? [{ label: "Open plan", onClick: () => openPlan(singleSelected.id) }]
+                  : []),
               ]}
             />
           </>

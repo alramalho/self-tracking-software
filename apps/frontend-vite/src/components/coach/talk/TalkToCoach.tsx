@@ -1,16 +1,17 @@
 import { useEffect, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { Check, Loader2, Pause } from "lucide-react";
+import { Check, Globe, Loader2, Lock, Pause } from "lucide-react";
 import { useApiWithAuth } from "@/api";
 import { OnboardingFrame } from "@/components/onboarding/frame/OnboardingFrame";
 import { CoachAvatar, OnboardingButton, QuietButton } from "@/components/onboarding/frame/controls";
 import { TextAreaWithVoice } from "@/components/ui/text-area-with-voice";
+import { usePlans } from "@/contexts/plans";
 import { useCurrentUser } from "@/contexts/users";
 import { getCoachPersonalityConfig } from "@/lib/coachPersonality";
 import { toApiErrorMessage } from "@/utils/errorMessage";
 import { dayLabel, endQuiet, nextTurn, openingQuestion, pausePlan, saveLogDraft, todayKey } from "./service";
-import type { PauseOffer, TalkAnswered, TalkLogDraft, TalkToCoachSearch, TalkTurn } from "./types";
+import type { PauseOffer, PauseSubmission, PauseVisibility, TalkAnswered, TalkLogDraft, TalkToCoachSearch, TalkTurn } from "./types";
 
 /** Screens in a conversation: at most two questions, then the coach's last word. */
 const SCREENS = 3;
@@ -22,15 +23,20 @@ const SCREENS = 3;
 const reducedMotion = () =>
   typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 
-export function TalkToCoach({ planId, reason, missed }: TalkToCoachSearch) {
+export function TalkToCoach({ planId, planIds, reason, missed }: TalkToCoachSearch) {
   const api = useApiWithAuth();
   const client = useQueryClient();
   const navigate = useNavigate();
   const { currentUser } = useCurrentUser();
+  const { plans: allPlans } = usePlans();
   const coach = getCoachPersonalityConfig(currentUser?.coachPersonality);
+  const parsedPlanIds = planIds ? planIds.split(",").filter(Boolean) : [];
+  const targetPlanIds = parsedPlanIds.length ? [...new Set(parsedPlanIds)] : [planId];
   const [answered, setAnswered] = useState<TalkAnswered[]>([]);
   const [turn, setTurn] = useState<TalkTurn | null>(() => openingQuestion(reason));
   const [answer, setAnswer] = useState("");
+  const [visibility, setVisibility] = useState<PauseVisibility>("PRIVATE");
+  const [pauseNote, setPauseNote] = useState("");
   const close = () => {
     void client.invalidateQueries();
     navigate({ to: "/coach" });
@@ -38,18 +44,40 @@ export function TalkToCoach({ planId, reason, missed }: TalkToCoachSearch) {
   const ask = useMutation({
     mutationFn: async ({ text, notSure }: { text: string; notSure: boolean }) => {
       const turns = turn ? [...answered, { say: turn.say, answer: notSure ? "Not sure yet" : text }] : answered;
-      return { next: await nextTurn(api, planId, { reason, turns, notSure, missed }), turns };
+      return {
+        next: await nextTurn(api, planId, {
+          reason,
+          ...(targetPlanIds.length > 1 ? { planIds: targetPlanIds } : {}),
+          turns,
+          notSure,
+          missed,
+        }),
+        turns,
+      };
     },
     onSuccess: ({ next, turns }) => {
+      if (next.ask === "none") {
+        void client.invalidateQueries({ queryKey: ["follow-through"] });
+      }
+      if (next.pause) {
+        setVisibility("PRIVATE");
+        setPauseNote(next.pause.note ?? "");
+      }
       setAnswered(turns);
       setTurn(next);
       setAnswer("");
     },
   });
-  const undo = useMutation({ mutationFn: () => endQuiet(api, planId), onSuccess: close });
+  const undo = useMutation({ mutationFn: () => endQuiet(api, planId, targetPlanIds), onSuccess: close });
   // "Pause until …" and "Log it" on the coach's card act right here, then the screen says what changed.
-  const pause = useMutation({ mutationFn: (offer: PauseOffer) => pausePlan(api, planId, offer), onSuccess: () => void client.invalidateQueries() });
-  const save = useMutation({ mutationFn: (draft: TalkLogDraft) => saveLogDraft(api, planId, draft), onSuccess: () => void client.invalidateQueries() });
+  const pause = useMutation({
+    mutationFn: (submission: PauseSubmission) => pausePlan(api, planId, submission),
+    onSuccess: () => void client.invalidateQueries(),
+  });
+  const save = useMutation({
+    mutationFn: (draft: TalkLogDraft) => saveLogDraft(api, planId, draft, targetPlanIds),
+    onSuccess: () => void client.invalidateQueries(),
+  });
   // A picked reason goes straight to the coach; "Something else" waits for the person's words.
   useEffect(() => {
     if (!turn) ask.mutate({ text: "", notSure: false });
@@ -62,17 +90,43 @@ export function TalkToCoach({ planId, reason, missed }: TalkToCoachSearch) {
   const paused = pause.data ?? null;
   // What the coach read from their words and offers to do, all shown before they accept: the sessions, the pause.
   const offeredPause = done && turn?.pause && !paused ? turn.pause : null;
+  const pauseTargetIds = offeredPause?.planIds?.length ? offeredPause.planIds : targetPlanIds;
+  const pausePlans = pauseTargetIds
+    .map((id) => (allPlans ?? []).find((p) => p.id === id))
+    .filter((p): p is NonNullable<typeof p> => !!p);
+  const hasPublicTarget = pausePlans.length === 0 || pausePlans.some((p) => (p as { visibility?: string }).visibility !== "PRIVATE");
   const offering = done && (!!offeredPause || (!!draft && !save.isSuccess) || (!!turn?.logIt && !draft));
   // One tap does all of it: the pause first, then the log (or the log screen when nothing was sure enough).
   const accept = async () => {
-    if (offeredPause) await pause.mutateAsync(offeredPause);
+    if (offeredPause) {
+      const effectiveVisibility: PauseVisibility = hasPublicTarget ? visibility : "PRIVATE";
+      await pause.mutateAsync({
+        from: offeredPause.from,
+        until: offeredPause.until,
+        visibility: effectiveVisibility,
+        note: effectiveVisibility === "PUBLIC" ? pauseNote.trim() || undefined : undefined,
+        planIds: pauseTargetIds,
+      });
+    }
     if (draft && !save.isSuccess) await save.mutateAsync(draft);
     else if (turn?.logIt && !draft) navigate({ to: "/add" });
   };
   const logPending = (!!draft && !save.isSuccess) || (!!turn?.logIt && !draft);
   const acceptLabel = logPending
     ? offeredPause ? "Log it and pause" : "Log it"
-    : offeredPause && offeredPause.until >= todayKey() ? `Pause until ${dayLabel(offeredPause.until)}` : "Pause those days";
+    : offeredPause
+      ? hasPublicTarget
+        ? pauseTargetIds.length > 1
+          ? `Pause ${pauseTargetIds.length} plans ${visibility === "PUBLIC" ? "publicly" : "privately"}`
+          : visibility === "PUBLIC"
+            ? "Pause publicly"
+            : "Pause privately"
+        : offeredPause.until >= todayKey()
+          ? pauseTargetIds.length > 1
+            ? `Pause ${pauseTargetIds.length} plans`
+            : `Pause until ${dayLabel(offeredPause.until)}`
+          : "Pause those days"
+      : "Pause those days";
   return (
     <OnboardingFrame
       screenKey={`talk-${answered.length}-${turn?.say ?? "waiting"}`}
@@ -126,11 +180,29 @@ export function TalkToCoach({ planId, reason, missed }: TalkToCoachSearch) {
         {paused && (
           <p data-testid="talk-paused" className="text-[17px] leading-[25px] text-muted-foreground">
             {paused.until < todayKey()
-              ? `Paused ${dayLabel(paused.from)} to ${dayLabel(paused.until)}. Your plan shows it.`
-              : `Paused through ${dayLabel(paused.until)}. It picks up again the day after, and I'll check in that morning.`}
+              ? (paused.visibility ?? visibility) === "PRIVATE"
+                ? `Marked privately for ${dayLabel(paused.from)} to ${dayLabel(paused.until)}. Only you and ${coach.name} see it.`
+                : `Paused ${dayLabel(paused.from)} to ${dayLabel(paused.until)}${paused.note ? ` (“${paused.note}”)` : ""}. Your plan shows it.`
+              : (paused.visibility ?? visibility) === "PRIVATE"
+                ? `Paused privately through ${dayLabel(paused.until)}. Only you and ${coach.name} see it, and I'll check in the morning after.`
+                : `Paused through ${dayLabel(paused.until)}${paused.note ? ` (“${paused.note}”)` : ""}. Picks up the day after, and I'll check in that morning.`}
           </p>
         )}
-        {done && (draft || turn?.pause) && <OfferCard draft={draft} pause={turn?.pause ?? null} saved={save.isSuccess} paused={!!paused} />}
+        {done && (draft || turn?.pause) && (
+          <OfferCard
+            draft={draft}
+            pause={turn?.pause ?? null}
+            pausePlans={pausePlans}
+            coachName={coach.name}
+            showVisibility={!paused && hasPublicTarget}
+            visibility={visibility}
+            onVisibilityChange={setVisibility}
+            note={pauseNote}
+            onNoteChange={setPauseNote}
+            saved={save.isSuccess}
+            paused={!!paused}
+          />
+        )}
         {turn?.ask === "text" && (
           <div className="w-full text-left">
             <TextAreaWithVoice
@@ -162,11 +234,45 @@ const pauseDays = (pause: PauseOffer) =>
 
 /**
  * What the coach is about to do from their words, ready to accept in one tap: the sessions it read (one row each,
- * like a log card) and the days it would pause the plan for. Same card as the iPhone app (talk/OfferCard.tsx).
+ * like a log card), the days it would pause the plan(s) for, and whether that pause stays private or shows a short note publicly.
+ * Same card as the iPhone app (talk/OfferCard.tsx).
  */
-function OfferCard({ draft, pause, saved, paused }: { draft: TalkLogDraft | null; pause: PauseOffer | null; saved: boolean; paused: boolean }) {
+function OfferCard({
+  draft,
+  pause,
+  pausePlans,
+  coachName,
+  showVisibility,
+  visibility,
+  onVisibilityChange,
+  note,
+  onNoteChange,
+  saved,
+  paused,
+}: {
+  draft: TalkLogDraft | null;
+  pause: PauseOffer | null;
+  pausePlans: { id: string; goal: string; emoji?: string | null }[];
+  coachName: string;
+  showVisibility: boolean;
+  visibility: PauseVisibility;
+  onVisibilityChange: (next: PauseVisibility) => void;
+  note: string;
+  onNoteChange: (text: string) => void;
+  saved: boolean;
+  paused: boolean;
+}) {
   const rows = [...(draft?.activities ?? [])].sort((a, b) => a.date.localeCompare(b.date));
   const shown = rows.slice(-MAX_ROWS);
+  const planSummary =
+    pausePlans.length > 1
+      ? pausePlans.map((p) => p.emoji ?? "📋").join(" ")
+      : pausePlans[0]
+        ? `${pausePlans[0].emoji ?? ""} ${pausePlans[0].goal}`.trim()
+        : null;
+  const pauseTitle = pausePlans.length > 1 ? `Pause ${pausePlans.length} plans` : "Pause the plan";
+  const pauseLine = pause ? (planSummary ? `${pauseDays(pause)} · ${planSummary}` : pauseDays(pause)) : "";
+  const isPublic = visibility === "PUBLIC";
   return (
     <div data-testid="talk-offer" className="w-full rounded-2xl border border-border bg-card px-4 py-1.5 text-left">
       {shown.length > 0 && (
@@ -187,15 +293,56 @@ function OfferCard({ draft, pause, saved, paused }: { draft: TalkLogDraft | null
         </div>
       )}
       {pause && (
-        <div data-testid="talk-pause-offer" className={`flex items-center gap-3.5 py-3 ${shown.length ? "border-t border-border" : ""}`}>
-          <span className="flex w-9 justify-center">
-            <Pause className="h-7 w-7 text-foreground" strokeWidth={2.2} />
-          </span>
-          <div className="min-w-0 flex-1">
-            <p className="truncate text-[17px] font-bold text-foreground">Pause the plan</p>
-            <p className="text-[15px] text-muted-foreground">{pauseDays(pause)}</p>
+        <div data-testid="talk-pause-offer">
+          <div className={`flex items-center gap-3.5 py-3 ${shown.length ? "border-t border-border" : ""}`}>
+            <span className="flex w-9 justify-center">
+              <Pause className="h-7 w-7 text-foreground" strokeWidth={2.2} />
+            </span>
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-[17px] font-bold text-foreground">{pauseTitle}</p>
+              <p className="text-[15px] text-muted-foreground">{pauseLine}</p>
+            </div>
+            {paused && <Check className="h-5 w-5 text-green-600" aria-label="Paused" />}
           </div>
-          {paused && <Check className="h-5 w-5 text-green-600" aria-label="Paused" />}
+          {showVisibility && (
+            <div className="border-t border-border">
+              <button
+                type="button"
+                data-testid="talk-pause-visibility"
+                onClick={() => onVisibilityChange(isPublic ? "PRIVATE" : "PUBLIC")}
+                className="flex w-full items-center gap-3.5 py-3 text-left transition-opacity hover:opacity-75"
+              >
+                <span className="flex w-9 justify-center">
+                  {isPublic ? <Globe className="h-[22px] w-[22px] text-primary" /> : <Lock className="h-[22px] w-[22px] text-muted-foreground" />}
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-[16px] font-semibold text-foreground">
+                    {isPublic ? "Public pause" : "Private"}
+                  </span>
+                  <span className="block truncate text-[14px] text-muted-foreground">
+                    {isPublic ? "Shown on your profile" : `Just you and ${coachName}`}
+                  </span>
+                </span>
+                <span className="text-[14px] font-semibold text-primary">
+                  {isPublic ? "Make private" : "Share note"}
+                </span>
+              </button>
+              {isPublic && (
+                <div className="pb-3">
+                  <input
+                    type="text"
+                    data-testid="talk-pause-note"
+                    aria-label="Public pause note"
+                    value={note}
+                    onChange={(e) => onNoteChange(e.target.value)}
+                    maxLength={60}
+                    placeholder="Short public note (e.g. Sick)"
+                    className="w-full rounded-xl border border-border bg-muted/40 px-3 py-2.5 text-[15px] text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/40"
+                  />
+                </div>
+              )}
+            </div>
+          )}
         </div>
       )}
     </div>

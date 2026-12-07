@@ -1,0 +1,87 @@
+import { test, expect } from "@playwright/test";
+
+const API = `http://127.0.0.1:${process.env.E2E_API_PORT || "4317"}`;
+const headers = { Authorization: "Bearer local-e2e-token" };
+const quietBatchRow = /^3 plans have gone quiet\./;
+
+for (const theme of ["DARK", "LIGHT"] as const) {
+  test(`bundled quiet plans: sickness assessment, private default vs public note in ${theme}`, async ({ page, request }) => {
+    await request.post(`${API}/__reset`);
+    await request.patch(`${API}/users/user`, { headers, data: { themeMode: theme } });
+    await request.post(`${API}/__quiet-bundle`, { headers, data: {} });
+    const errors: string[] = [];
+    page.on("pageerror", (e) => errors.push(e.message));
+
+    await page.goto("/coach");
+    await expect(page.getByRole("button", { name: quietBatchRow })).toBeVisible();
+    await page.waitForTimeout(400);
+    await page.screenshot({ path: `test-results/coach-quiet-bundle-${theme}.png` });
+
+    // Open the bundled drawer: all 3 plans are pre-checked.
+    await page.getByRole("button", { name: quietBatchRow }).click();
+    await expect(page.getByText("Applies to", { exact: true })).toBeVisible();
+    await expect(page.getByTestId("coach-quiet-plan-gym")).toBeVisible();
+    await expect(page.getByTestId("coach-quiet-plan-meditate")).toBeVisible();
+    await expect(page.getByTestId("coach-quiet-plan-chinese")).toBeVisible();
+    await page.getByTestId("coach-item-not-lately").click();
+    await expect(page.getByRole("button", { name: "Sick or injured", exact: true })).toBeVisible();
+    await page.waitForTimeout(300);
+    await page.screenshot({ path: `test-results/coach-quiet-drawer-${theme}.png` });
+
+    // Pick Sick or injured: Helly assesses the real window instead of giving a free pass.
+    await page.getByRole("button", { name: "Sick or injured", exact: true }).click();
+    await expect(page.getByTestId("talk-say")).toHaveText("Sorry you've been unwell.");
+    await page.getByTestId("talk-answer").fill("Bad flu since Thursday, probably back Tuesday");
+    await page.getByRole("button", { name: "Send", exact: true }).click();
+
+    // OfferCard defaults to Private with 3 plans.
+    await expect(page.getByTestId("talk-pause-offer")).toBeVisible();
+    await expect(page.getByText("Pause 3 plans", { exact: true })).toBeVisible();
+    await expect(page.getByTestId("talk-pause-visibility")).toContainText("Private");
+    await expect(page.getByRole("button", { name: "Pause 3 plans privately", exact: true })).toBeVisible();
+    await page.waitForTimeout(500);
+    await page.screenshot({ path: `test-results/talk-pause-private-${theme}.png` });
+
+    // Toggle to Public pause with editable short note.
+    await page.getByTestId("talk-pause-visibility").click();
+    await expect(page.getByTestId("talk-pause-visibility")).toContainText("Public pause");
+    await expect(page.getByTestId("talk-pause-note")).toHaveValue("Sick");
+    await expect(page.getByRole("button", { name: "Pause 3 plans publicly", exact: true })).toBeVisible();
+    await page.waitForTimeout(300);
+    await page.screenshot({ path: `test-results/talk-pause-public-${theme}.png` });
+
+    // Switch back to Private and accept -> sends visibility: "PRIVATE" and clears the Coach tab.
+    await page.getByTestId("talk-pause-visibility").click();
+    await page.getByRole("button", { name: "Pause 3 plans privately", exact: true }).click();
+    await expect(page.getByTestId("talk-paused")).toContainText("Paused privately");
+
+    const pauses = ((await (await request.get(`${API}/__state`)).json()).requests as any[]).filter(
+      (r) => r.method === "POST" && r.path.endsWith("/pause"),
+    );
+    expect(pauses).toHaveLength(1);
+    expect(pauses[0].body).toMatchObject({
+      visibility: "PRIVATE",
+      planIds: ["gym", "meditate", "chinese"],
+    });
+
+    await page.getByRole("button", { name: "Continue", exact: true }).click();
+    await expect(page.getByTestId("coach-messages")).toBeVisible();
+    await expect(page.getByRole("button", { name: quietBatchRow })).toHaveCount(0);
+    expect(errors).toEqual([]);
+  });
+}
+
+test("weak excuse on prolonged silence gets called out instead of a pause", async ({ page, request }) => {
+  await request.post(`${API}/__reset`);
+  await request.post(`${API}/__quiet-bundle`, { headers, data: {} });
+  await page.goto("/coach");
+  await page.getByRole("button", { name: quietBatchRow }).click();
+  await page.getByTestId("coach-item-not-lately").click();
+  await page.getByRole("button", { name: "Sick or injured", exact: true }).click();
+  await expect(page.getByTestId("talk-say")).toHaveText("Sorry you've been unwell.");
+  await page.getByTestId("talk-answer").fill("just tired today");
+  await page.getByRole("button", { name: "Send", exact: true }).click();
+  await expect(page.getByTestId("talk-say")).toHaveText("One tired day doesn't explain four quiet days.");
+  await expect(page.getByTestId("talk-pause-offer")).toHaveCount(0);
+  await expect(page.getByTestId("talk-answer")).toBeVisible();
+});

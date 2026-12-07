@@ -175,6 +175,8 @@ export type VoiceLogPhase =
 /** "Yes, log it" on a gone-quiet alert: they did it but didn't log it. */
 export interface VoiceLogCatchUp {
   planId: string;
+  /** Optional bundled plan ids answered together when catching up from a bundled quiet alert. */
+  planIds?: string[];
   /** The plan's one activity, when it has one: everything said is read as that activity. */
   activityId?: string;
 }

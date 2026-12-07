@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Image, Pressable, Switch, View } from "react-native";
 import { router } from "expo-router";
-import { ChevronRight, CloudOff, TriangleAlert } from "lucide-react-native";
+import { ChevronRight, Clock, CloudOff, TriangleAlert } from "lucide-react-native";
 import { formatDistanceToNowStrict } from "date-fns";
 import { planWeekStatus } from "@tsw/prisma/follow-through/pace";
 import { Text } from "@/components/typography/Text";
@@ -72,6 +72,10 @@ function CoachRow({ item, onPress }: CoachRowProps) {
         <View style={{ width: 36, alignItems: "center" }}>
           <TriangleAlert size={22} color="#f59e0b" />
         </View>
+      ) : item.kind === "quiet_batch" ? (
+        <View style={{ width: 36, alignItems: "center" }}>
+          <Clock size={22} color="#f59e0b" />
+        </View>
       ) : (
         <Text style={{ width: 36, textAlign: "center", fontSize: 22 }}>{item.emoji}</Text>
       )}
@@ -81,7 +85,7 @@ function CoachRow({ item, onPress }: CoachRowProps) {
         </Text>
         <Text numberOfLines={1} style={{ color: c.muted, fontSize: 13 }}>
           {/* Alerts and today's check-in are states, not messages: no time. */}
-          {item.kind === "alert" || item.kind === "at_risk_batch" || item.kind === "checkin"
+          {item.kind === "alert" || item.kind === "quiet_batch" || item.kind === "at_risk_batch" || item.kind === "checkin"
             ? item.label
             : `${item.label} · ${formatDistanceToNowStrict(new Date(item.at), { addSuffix: true })}`}
         </Text>
@@ -119,7 +123,7 @@ export default function CoachScreen() {
   const runningPlans = active.filter((p) => !p.isPaused);
   const statuses = runningPlans.map((p) => planWeekStatus({ plan: p, entries: entries.data ?? [] }).status);
   const hasWarnings =
-    inbox.items.some((i) => i.kind === "alert" || i.kind === "at_risk_batch" || i.kind === "inactivity") ||
+    inbox.items.some((i) => i.kind === "alert" || i.kind === "quiet_batch" || i.kind === "at_risk_batch" || i.kind === "inactivity") ||
     statuses.some((s) => s === "at_risk" || s === "off_track");
   const showFireRow = !inbox.loading && runningPlans.length > 0 && !hasWarnings;
   const allCompleted = showFireRow && statuses.every((s) => s === "completed");

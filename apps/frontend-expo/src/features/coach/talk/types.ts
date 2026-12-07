@@ -23,9 +23,23 @@ export interface TalkTurn {
 }
 
 /** yyyy-MM-dd, both inclusive. */
+export type PauseVisibility = "PRIVATE" | "PUBLIC";
+
 export interface PauseOffer {
   from: string;
   until: string;
+  /** Short, clean note drafted by the coach (e.g. "Sick", "Recovering") if shared publicly. */
+  note?: string;
+  /** Plan ids this pause applies to (for bundled quiet check-ins). */
+  planIds?: string[];
+}
+
+export interface PauseSubmission {
+  from: string;
+  until: string;
+  visibility: PauseVisibility;
+  note?: string;
+  planIds?: string[];
 }
 
 /** A screen already answered, sent back so the coach knows the conversation so far. */
@@ -37,6 +51,7 @@ export interface TalkAnswered {
 /** Every screen answered so far, the latest last; empty when a picked reason opens the conversation. */
 export interface TalkRequest {
   reason: TalkReason;
+  planIds?: string[];
   turns: TalkAnswered[];
   notSure: boolean;
   /** The alert was "missed last week": the end of the conversation answers that week. */
@@ -45,6 +60,7 @@ export interface TalkRequest {
 
 export interface TalkToCoachProps {
   planId: string;
+  planIds?: string[];
   reason: TalkReason;
   missed: boolean;
 }

@@ -7,6 +7,7 @@ export const Route = createFileRoute("/talk-to-coach")({
   component: TalkToCoachPage,
   validateSearch: (search: Record<string, unknown>): TalkToCoachSearch => ({
     planId: typeof search.planId === "string" ? search.planId : "",
+    planIds: typeof search.planIds === "string" ? search.planIds : undefined,
     reason: TALK_REASONS.includes(search.reason as TalkReason) ? (search.reason as TalkReason) : "talk",
     missed: search.missed === true || search.missed === "true",
   }),

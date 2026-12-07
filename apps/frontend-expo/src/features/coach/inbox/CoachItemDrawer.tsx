@@ -1,5 +1,6 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Image, View } from "react-native";
+import { Check } from "lucide-react-native";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { router } from "expo-router";
 import { Text } from "@/components/typography/Text";
@@ -16,7 +17,7 @@ import { VoiceLogDrawer } from "@/features/voice-log/VoiceLogDrawer";
 import type { VoiceLogCatchUp, VoiceLogFollowUp } from "@/features/voice-log/types";
 import { MISS_REASONS } from "@/features/timeline/home-cards/miss-reasons";
 import type { TalkReason } from "../talk/types";
-import { alertFact } from "../model";
+import { alertFact, quietBatchFact } from "../model";
 import { canContinue, openPlanContinue, prefetchContinuation } from "../continue/open";
 import type { CoachChatOpening, CoachItem, CoachItemDrawerProps } from "../types";
 
@@ -42,9 +43,17 @@ export function CoachItemDrawer({ item, onClose, onCheckIn, hideOpenPlan }: Coac
   });
   // Every answer to "What got in the way?" opens Talk to coach, one screen at a time. The alert is
   // answered only when that conversation ends, on the server.
-  const talkAbout = (planId: string, reason: TalkReason, missed: boolean) => {
+  const talkAbout = (planId: string, reason: TalkReason, missed: boolean, planIds?: string[]) => {
     onClose();
-    router.push({ pathname: "/talk-to-coach", params: { planId, reason, ...(missed ? { missed: "1" } : {}) } });
+    router.push({
+      pathname: "/talk-to-coach",
+      params: {
+        planId,
+        reason,
+        ...(missed ? { missed: "1" } : {}),
+        ...(planIds && planIds.length > 1 ? { planIds: planIds.join(",") } : {}),
+      },
+    });
   };
   const post = useMutation({
     mutationFn: async ({ path, body }: { path: string; body: unknown }) => api.post(path, body),
@@ -75,6 +84,12 @@ export function CoachItemDrawer({ item, onClose, onCheckIn, hideOpenPlan }: Coac
   const [catchUp, setCatchUp] = useState<VoiceLogCatchUp>();
   const [notLately, setNotLately] = useState(false);
   const [selectedBatchPlanId, setSelectedBatchPlanId] = useState<string | null>(null);
+  const [selectedQuietIds, setSelectedQuietIds] = useState<string[]>([]);
+  useEffect(() => {
+    setNotLately(false);
+    setSelectedBatchPlanId(null);
+    setSelectedQuietIds(item?.kind === "quiet_batch" ? item.plans.map((p) => p.plan.id) : []);
+  }, [item?.id]);
   if (voice) return <VoiceLogDrawer followUp={voice} onClose={onClose} />;
   if (catchUp) return <VoiceLogDrawer catchUp={catchUp} onClose={() => void done()} />;
   if (!item) return null;
@@ -260,6 +275,95 @@ export function CoachItemDrawer({ item, onClose, onCheckIn, hideOpenPlan }: Coac
               options={[
                 { label: `Talk to ${coach.name}`, onPress: () => void talkAbout(plan.id, "talk", missed) },
                 { label: "Open plan", onPress: () => openPlan(plan.id) },
+              ]}
+            />
+          </>
+        );
+      }
+      case "quiet_batch": {
+        const allIds = it.plans.map((p) => p.plan.id);
+        const pickedIds = selectedQuietIds.length ? selectedQuietIds.filter((id) => allIds.includes(id)) : allIds;
+        const activeIds = pickedIds.length ? pickedIds : allIds;
+        const toggleQuietPlan = (id: string) => {
+          setSelectedQuietIds((prev) => {
+            const current = prev.length ? prev : allIds;
+            if (current.includes(id)) return current.length > 1 ? current.filter((x) => x !== id) : current;
+            return [...current, id];
+          });
+        };
+        const singleSelected = activeIds.length === 1 ? it.plans.find((p) => p.plan.id === activeIds[0])?.plan : undefined;
+        const reasons: DrawerOption[] = [
+          ...MISS_REASONS.map((r) => ({
+            label: r.label,
+            emoji: r.emoji,
+            onPress: () => void talkAbout(activeIds[0], r.id, false, activeIds),
+          })),
+          { label: "Something else", emoji: "💬", onPress: () => void talkAbout(activeIds[0], "other", false, activeIds) },
+        ];
+        return (
+          <>
+            <DrawerHeader emoji="⏳" title={it.title} subtitle={quietBatchFact(it.plans)} />
+            <DrawerOptions
+              label="Applies to"
+              options={it.plans.map((entry) => {
+                const checked = activeIds.includes(entry.plan.id);
+                return {
+                  testID: `coach-quiet-plan-${entry.plan.id}`,
+                  emoji: entry.plan.emoji ?? entry.plan.activities[0]?.emoji ?? "📋",
+                  label: entry.plan.goal,
+                  trailing: (
+                    <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+                      <Text style={{ color: c.muted, fontSize: 13 }}>{entry.quietDays}d</Text>
+                      <View
+                        style={{
+                          width: 22,
+                          height: 22,
+                          borderRadius: 11,
+                          alignItems: "center",
+                          justifyContent: "center",
+                          backgroundColor: checked ? c.accent : "transparent",
+                          borderWidth: checked ? 0 : 1.5,
+                          borderColor: c.border,
+                        }}
+                      >
+                        {checked && <Check size={14} color="#ffffff" strokeWidth={2.8} />}
+                      </View>
+                    </View>
+                  ),
+                  onPress: () => toggleQuietPlan(entry.plan.id),
+                };
+              })}
+            />
+            {notLately ? (
+              <DrawerOptions label="What got in the way?" options={reasons} />
+            ) : (
+              <DrawerOptions
+                label="Done some, just not logged?"
+                options={[
+                  {
+                    testID: "coach-item-log",
+                    label: "Yes, log it",
+                    emoji: "✅",
+                    onPress: () =>
+                      setCatchUp({
+                        planId: activeIds[0],
+                        planIds: activeIds,
+                        activityId:
+                          singleSelected && singleSelected.activities.length === 1
+                            ? singleSelected.activities[0]?.id
+                            : undefined,
+                      }),
+                  },
+                  { testID: "coach-item-not-lately", label: "Not lately", emoji: "🙈", onPress: () => setNotLately(true) },
+                ]}
+              />
+            )}
+            <DrawerOptions
+              options={[
+                { label: `Talk to ${coach.name}`, onPress: () => void talkAbout(activeIds[0], "talk", false, activeIds) },
+                ...(singleSelected && !hideOpenPlan
+                  ? [{ label: "Open plan", onPress: () => openPlan(singleSelected.id) }]
+                  : []),
               ]}
             />
           </>

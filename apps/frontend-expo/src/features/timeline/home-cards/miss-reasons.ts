@@ -5,7 +5,7 @@ import type { MissReason } from "./types";
 /** One-tap answers to "What got in the way?". Each opens Talk to coach, where the coach takes it from there. */
 export const MISS_REASONS: MissReason[] = [
   { id: "busy", label: "Busy", emoji: "🗓️" },
-  { id: "sick", label: "Tired or sick", emoji: "🤒" },
+  { id: "sick", label: "Sick or injured", emoji: "🤒" },
   { id: "travel", label: "Travelling", emoji: "✈️" },
   { id: "motivation", label: "Lost motivation", emoji: "🪫" },
 ];

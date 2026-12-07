@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { alertFact, coachItems, masterOn, planAlert, planCoachingOn, supportFor } from "../src/features/coach/model";
+import { alertFact, coachItems, masterOn, planAlert, planCoachingOn, quietBatchFact, supportFor } from "../src/features/coach/model";
 
 const now = new Date("2026-10-21T12:00:00Z"); // Wednesday
 const run = { id: "run", title: "Running", emoji: "🏃", measure: "km" };
@@ -182,4 +182,42 @@ test("auto-paused inactivity notices appear in Coach tab until dismissed or plan
     now,
   });
   assert.equal(resumed.some((i) => i.kind === "inactivity"), false);
+});
+
+test("multiple gone-quiet plans bundle into one Coach tab item sorted quietest first, while one stays unbundled", () => {
+  const gymAct = { id: "gym", title: "Gym", emoji: "💪", measure: "sessions" };
+  const medAct = { id: "med", title: "Meditate", emoji: "🧘", measure: "minutes" };
+  const zhAct = { id: "zh", title: "Chinese", emoji: "🇨🇳", measure: "minutes" };
+  // Use timesPerWeek: 2 on Wednesday so plans are quiet (not at_risk yet).
+  const pGym = plan({ id: "p-gym", goal: "train 4 times a week", emoji: "💪", timesPerWeek: 2, activities: [gymAct] });
+  const pMed = plan({ id: "p-med", goal: "Meditate 4x weekly", emoji: "🧘", timesPerWeek: 2, activities: [medAct] });
+  const pZh = plan({ id: "p-zh", goal: "Conversational Chinese", emoji: "🇨🇳", timesPerWeek: 2, activities: [zhAct] });
+  const entries = [
+    { id: "e1", activityId: "gym", datetime: "2026-10-12T10:00:00Z", userId: "u", quantity: 1, createdAt: "2026-10-12T10:00:00Z" },
+    { id: "e2", activityId: "med", datetime: "2026-10-13T10:00:00Z", userId: "u", quantity: 15, createdAt: "2026-10-13T10:00:00Z" },
+    { id: "e3", activityId: "zh", datetime: "2026-10-14T10:00:00Z", userId: "u", quantity: 20, createdAt: "2026-10-14T10:00:00Z" },
+  ] as never;
+  const s = state({
+    supports: {
+      "p-gym": support("consistency", "p-gym"),
+      "p-med": support("consistency", "p-med"),
+      "p-zh": support("consistency", "p-zh"),
+    },
+  });
+
+  // Single quiet plan stays unbundled.
+  const single = coachItems({ plans: [pGym], entries, state: s, attention: [], metrics: [], checkedInToday: true, answeredMisses: [], now });
+  assert.equal(single.length, 1);
+  assert.equal(single[0].kind, "alert");
+
+  // Multiple quiet plans bundle into one row.
+  const bundled = coachItems({ plans: [pZh, pMed, pGym], entries, state: s, attention: [], metrics: [], checkedInToday: true, answeredMisses: [], now });
+  assert.equal(bundled.length, 1);
+  assert.equal(bundled[0].kind, "quiet_batch");
+  if (bundled[0].kind === "quiet_batch") {
+    assert.equal(bundled[0].title, "3 plans have gone quiet");
+    assert.deepEqual(bundled[0].plans.map((p) => (p.plan as { id: string }).id), ["p-gym", "p-med", "p-zh"]);
+    assert.equal(quietBatchFact(bundled[0].plans), "7–9 days without a log");
+    assert.equal(quietBatchFact([{ quietDays: 4 }, { quietDays: 4 }]), "4 days without a log");
+  }
 });

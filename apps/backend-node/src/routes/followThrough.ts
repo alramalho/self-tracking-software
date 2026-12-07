@@ -54,9 +54,9 @@ import { startPlanMonitoring } from "../services/coach/monitoring/service";
 import { monitoringState } from "../services/coach/monitoring/model";
 import { answerNudge } from "../services/coach/monitoring/requests";
 import { caughtUp, endQuiet, talkTurn } from "../services/coach/talk/service";
-import { talkRequestSchema } from "../services/coach/talk/schema";
+import { talkPauseRequestSchema, talkRequestSchema } from "../services/coach/talk/schema";
 import { designContinuation } from "../services/coach/continue/service";
-import { pausePlanUntil } from "../services/coach/talk/pause";
+import { pausePlansUntil } from "../services/coach/talk/pause";
 import { onboardingNotificationService } from "../services/onboardingNotificationService";
 
 const router = Router();
@@ -165,20 +165,32 @@ router.post(
     );
   }),
 );
-// "Yes, log it" on a gone-quiet alert: they logged what they'd done, so the alert is answered for the week.
+// "Yes, log it" on a gone-quiet alert: they logged what they'd done, so the alert(s) are answered for the week.
 router.post("/plans/:planId/caught-up", handle(async (req, res) => {
-  await caughtUp(req.user!.id, String(req.params.planId));
+  const extra = Array.isArray(req.body?.planIds)
+    ? req.body.planIds.filter((id: unknown): id is string => typeof id === "string" && id.length > 0)
+    : [];
+  const planIds = [...new Set([String(req.params.planId), ...extra])];
+  await caughtUp(req.user!.id, planIds);
   res.json({ ok: true });
 }));
-// "Pause until …" after the coach offered it in Talk to coach: the plan pauses through that day.
+// "Pause until …" after the coach offered it in Talk to coach: pauses one or several plans privately or publicly with a note.
 router.post("/plans/:planId/pause", handle(async (req, res) => {
-  const until = typeof req.body?.until === "string" ? req.body.until : "";
-  const from = typeof req.body?.from === "string" ? req.body.from : undefined;
-  res.json(await pausePlanUntil(req.user!.id, String(req.params.planId), until, new Date(), from));
+  const body = talkPauseRequestSchema.parse(req.body ?? {});
+  const planIds = body.planIds?.length ? body.planIds : [String(req.params.planId)];
+  res.json(
+    await pausePlansUntil(req.user!.id, planIds, body.until, new Date(), {
+      from: body.from,
+      visibility: body.visibility,
+      note: body.note ?? null,
+    }),
+  );
 }));
-// "Keep nudging me" after the coach went quiet on a plan.
+// "Keep nudging me" after the coach went quiet on one or several plans.
 router.delete("/plans/:planId/quiet", handle(async (req, res) => {
-  await endQuiet(req.user!.id, String(req.params.planId));
+  const raw = typeof req.query.planIds === "string" ? req.query.planIds.split(",").filter(Boolean) : [];
+  const planIds = [...new Set([String(req.params.planId), ...raw])];
+  await endQuiet(req.user!.id, planIds);
   res.json({ ok: true });
 }));
 // "Keep going this week" on a week-1 zero-activity pause ask: quiets the ask until Saturday without excusing a second zero week.

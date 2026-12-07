@@ -80,6 +80,12 @@ export interface AtRiskPlanEntry<P extends CoachPlan = CoachPlan> {
   target: number;
 }
 
+export interface QuietPlanEntry<P extends CoachPlan = CoachPlan> {
+  plan: P;
+  quietDays: number;
+  alert: PlanAlert<P>;
+}
+
 interface ItemBase {
   id: string;
   /** One short line for the Recent row. */
@@ -92,6 +98,7 @@ interface ItemBase {
 /** Everything the coach is waiting on you for, as one list. */
 export type CoachItem<P extends CoachPlan = CoachPlan, A extends CoachAttention = CoachAttention, M extends CoachMetric = CoachMetric> =
   | (ItemBase & { kind: "alert"; alert: PlanAlert<P> })
+  | (ItemBase & { kind: "quiet_batch"; plans: QuietPlanEntry<P>[] })
   | (ItemBase & { kind: "at_risk_batch"; plans: AtRiskPlanEntry<P>[]; motivation: string; weekStartKey: string })
   | (ItemBase & { kind: "inactivity"; notice: CoachInactivityNotice; plan?: P })
   | (ItemBase & { kind: "request"; request: CoachRequest; plan?: P })
@@ -294,6 +301,16 @@ export function alertFact(alert: PlanAlert) {
   return m && m.inARow > 1 ? `${m.inARow} weeks in a row` : "Last week slipped by";
 }
 
+/** One short fact for a bundled quiet drawer: "3–4 days without a log" or "4 days without a log". */
+export function quietBatchFact(plans: Pick<QuietPlanEntry, "quietDays">[]) {
+  if (!plans.length) return "";
+  const days = plans.map((p) => p.quietDays);
+  const min = Math.min(...days);
+  const max = Math.max(...days);
+  if (min === max) return `${max} ${max === 1 ? "day" : "days"} without a log`;
+  return `${min}–${max} days without a log`;
+}
+
 /** Shortcut alert for the Plan page's inline Coach banner when a plan is at risk or off track. */
 export function planBannerAlert<P extends CoachPlan>(input: {
   plan: P;
@@ -378,6 +395,7 @@ export function coachItems<P extends CoachPlan, A extends CoachAttention, M exte
   const planOf = (id?: string) => plans.find((p) => p.id === id);
   const items: CoachItem<P, A, M>[] = [];
   const atRiskAlerts: PlanAlert<P>[] = [];
+  const quietAlerts: PlanAlert<P>[] = [];
   for (const plan of active.filter((p) => planCoachingOn(state, p.id))) {
     const alert = planAlert({ plan, entries: input.entries, state, now });
     if (!alert) continue;
@@ -386,7 +404,30 @@ export function coachItems<P extends CoachPlan, A extends CoachAttention, M exte
       atRiskAlerts.push(alert);
       continue;
     }
+    if (alert.status === "quiet") {
+      quietAlerts.push(alert);
+      continue;
+    }
     items.push(alertItem<P, A, M>(alert, now));
+  }
+  if (quietAlerts.length === 1) {
+    items.push(alertItem<P, A, M>(quietAlerts[0], now));
+  } else if (quietAlerts.length > 1) {
+    const sorted = [...quietAlerts].sort((a, b) => b.quietDays - a.quietDays);
+    const batchPlans: QuietPlanEntry<P>[] = sorted.map((a) => ({
+      plan: a.plan,
+      quietDays: a.quietDays,
+      alert: a,
+    }));
+    items.push({
+      kind: "quiet_batch",
+      id: `quiet-batch:${batchPlans.map((p) => p.plan.id).sort().join(",")}`,
+      title: `${batchPlans.length} plans have gone quiet`,
+      label: batchPlans.map((p) => `${p.plan.emoji ?? ""} ${p.plan.goal}`.trim()).join(" · "),
+      emoji: "⏳",
+      at: now.toISOString(),
+      plans: batchPlans,
+    });
   }
   if (atRiskAlerts.length === 1) {
     items.push(alertItem<P, A, M>(atRiskAlerts[0], now));

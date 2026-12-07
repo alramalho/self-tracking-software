@@ -28,8 +28,9 @@ const PlanSessionsRenderer: React.FC<PlanSessionsRendererProps> = ({
   const [showPauseReasonDialog, setShowPauseReasonDialog] = useState(false);
 
   const isPaused = (plan as any).isPaused;
-  const pauseReason = (plan as any).pauseReason;
-  const pauseHistory = (plan as any).pauseHistory as Array<{ pausedAt: string; resumedAt?: string; reason?: string }> | null;
+  const pauseHistory = (plan as any).pauseHistory as Array<{ pausedAt: string; resumedAt?: string; reason?: string; note?: string | null }> | null;
+  const rawPauseReason = pauseHistory?.at(-1)?.note || (plan as any).pauseReason;
+  const pauseReason = rawPauseReason && rawPauseReason !== "coach" && rawPauseReason !== "coach_inactivity" ? rawPauseReason : null;
 
   const isWeekCompleted = (startDate: Date) =>
     plan.progress.weeks?.find((week) => isSameWeek(week.startDate, startDate))

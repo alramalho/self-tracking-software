@@ -1,5 +1,5 @@
 import { getWrappedLeaderboard } from "../services/wrapped/service";
-import { loadHiddenActivityIds, planShownToOthers } from "../services/plan-visibility/visibility";
+import { loadHiddenActivityIds, planShownToOthers, redactPrivatePauses } from "../services/plan-visibility/visibility";
 import { yearBounds } from "../services/wrapped/model";
 import { addPeopleActivity } from "../services/people/activity";
 import { rankPeople } from "../services/people/rank";
@@ -1016,8 +1016,11 @@ usersRouter.post(
       });
 
       // Hidden plans (with or without their logs) never show on someone else's profile.
+      // Private pauses on public plans stay between the owner and their coach.
       if (!isOwnProfile) {
-        user.plans = user.plans.filter((plan) => planShownToOthers(plan.visibility));
+        user.plans = user.plans
+          .filter((plan) => planShownToOthers(plan.visibility))
+          .map((plan) => redactPrivatePauses(plan));
       }
 
       // Batch load progress for all user's plans
