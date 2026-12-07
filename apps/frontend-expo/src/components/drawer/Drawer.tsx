@@ -20,11 +20,11 @@ export function Drawer({ visible, label, onClose, children }: DrawerProps) {
   );
 }
 
-export function DrawerHeader({ emoji, title, subtitle }: DrawerHeaderProps) {
+export function DrawerHeader({ emoji, icon, title, subtitle }: DrawerHeaderProps) {
   const c = useColors();
   return (
     <View style={{ alignItems: "center", gap: 6, paddingHorizontal: 32, paddingTop: 8 }}>
-      {!!emoji && <Text style={{ fontSize: 40, lineHeight: 48 }}>{emoji}</Text>}
+      {icon ?? (!!emoji && <Text style={{ fontSize: 40, lineHeight: 48 }}>{emoji}</Text>)}
       <Text
         accessibilityRole="header"
         style={{ color: c.text, fontSize: 20, fontWeight: "700", textAlign: "center" }}

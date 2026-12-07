@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
-import { Check } from "lucide-react";
+import { Check, CircleX, Clock } from "lucide-react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { alertFact, quietBatchFact } from "@tsw/prisma/follow-through/coach-inbox";
+import { alertFact, checkinBatchFact, checkinPlanTag, missedWeekShort } from "@tsw/prisma/follow-through/coach-inbox";
 import { useApiWithAuth } from "@/api";
 import { ActionDrawer, DrawerButton, DrawerHeader, DrawerOptions } from "@/components/drawer/ActionDrawer";
 import type { DrawerOption } from "@/components/drawer/types";
@@ -81,11 +81,11 @@ export function CoachItemDrawer({ item, onClose, onCheckIn, hideOpenPlan }: Coac
   // "Done some, just not logged?": yes opens logging (the alert is answered for the week), "Not lately" asks why.
   const [notLately, setNotLately] = useState(false);
   const [selectedBatchPlanId, setSelectedBatchPlanId] = useState<string | null>(null);
-  const [selectedQuietIds, setSelectedQuietIds] = useState<string[]>([]);
+  const [selectedCheckinIds, setSelectedCheckinIds] = useState<string[]>([]);
   useEffect(() => {
     setNotLately(false);
     setSelectedBatchPlanId(null);
-    setSelectedQuietIds(item?.kind === "quiet_batch" ? item.plans.map((p) => p.plan.id) : []);
+    setSelectedCheckinIds(item?.kind === "checkin_batch" ? item.plans.map((p) => p.plan.id) : []);
   }, [item?.id]);
   const catchUp = (planId: string, activityId?: string, planIds?: string[]) => {
     void api
@@ -130,7 +130,7 @@ export function CoachItemDrawer({ item, onClose, onCheckIn, hideOpenPlan }: Coac
         const { alert } = it;
         const plan = alert.plan;
         const activity = plan.activities[0];
-        const missed = alert.status === "missed";
+        const hasMissed = !!alert.missed;
         if (alert.status === "at_risk") {
           return (
             <>
@@ -167,130 +167,115 @@ export function CoachItemDrawer({ item, onClose, onCheckIn, hideOpenPlan }: Coac
             </>
           );
         }
-        if (alert.status === "off_track") {
-          return (
-            <>
-              <DrawerHeader emoji={activity?.emoji ?? plan.emoji} title={it.title} subtitle={alertFact(alert)} />
-              {coachNote("This week's target is out of reach — still worth logging what you can, or we can dial the target back or pause it.")}
-              <DrawerButton
-                testId="coach-off-track-adjust"
-                label={`Adjust with ${coach.name}`}
-                disabled={busy}
-                onClick={() => talkAbout(plan.id, "talk", false)}
-              />
-              <DrawerOptions
-                label="Or"
-                options={[
-                  {
-                    label: `Log ${activity?.title ?? plan.goal} anyway`,
-                    disabled: busy,
-                    onClick: () => logActivity(plan.activities.length === 1 ? activity?.id : undefined),
-                  },
-                  {
-                    label: "Pause this plan",
-                    disabled: busy,
-                    onClick: () =>
-                      post.mutate({ path: `/plans/${encodeURIComponent(plan.id)}/pause`, body: { reason: "Paused after off-track week" } }),
-                  },
-                  {
-                    label: "Archive this plan",
-                    disabled: busy,
-                    onClick: () => post.mutate({ path: `/plans/${encodeURIComponent(plan.id)}/archive`, body: {} }),
-                  },
-                ]}
-              />
-            </>
-          );
-        }
-        if (missed && alert.missed?.done === 0) {
-          return (
-            <>
-              <DrawerHeader emoji={activity?.emoji ?? plan.emoji} title={it.title} subtitle={alertFact(alert)} />
-              {coachNote("Nothing logged all week — no judgment, life happens. Pause it for now, or keep it active this week?")}
-              <DrawerOptions
-                options={[
-                  { label: "Yes, I did some — log it", onClick: () => catchUp(plan.id, activity?.id) },
-                  {
-                    label: "Pause this plan",
-                    disabled: busy,
-                    onClick: () =>
-                      post.mutate({ path: `/plans/${encodeURIComponent(plan.id)}/pause`, body: { reason: "Paused after quiet week" } }),
-                  },
-                  {
-                    label: "Keep going this week",
-                    disabled: busy,
-                    onClick: () =>
-                      post.mutate({ path: `/follow-through/plans/${encodeURIComponent(plan.id)}/keep-going`, body: {} }),
-                  },
-                  {
-                    label: "Archive this plan",
-                    disabled: busy,
-                    onClick: () => post.mutate({ path: `/plans/${encodeURIComponent(plan.id)}/archive`, body: {} }),
-                  },
-                ]}
-              />
-            </>
-          );
-        }
+        // Unified accountability check-in for off_track and/or unaddressed missed last week.
+        const note =
+          alert.status === "off_track" && alert.missed
+            ? `Last week slipped (${missedWeekShort(alert.missed)}) and this week's target is out of reach (${alert.doneDays} of ${alert.target}). Did you do some without logging, or what got in the way?`
+            : alert.status === "off_track"
+              ? `This week's target is out of reach (${alert.doneDays} of ${alert.target}) — still worth logging what you did, or we can adjust or pause.`
+              : alert.weekStatus === "at_risk" && alert.missed
+                ? `Last week slipped (${missedWeekShort(alert.missed)}), and this week is cutting it close (${alert.needed} left, ${alert.daysLeft}d to go).`
+                : alert.missed?.done === 0
+                  ? "Nothing logged all week — no judgment, life happens. Did you do some without logging, or what got in the way?"
+                  : null;
         const reasons: DrawerOption[] = [
-          ...MISS_REASONS.map((reason) => ({ label: reason.label, onClick: () => talkAbout(plan.id, reason.id, missed) })),
-          { label: "Something else", onClick: () => talkAbout(plan.id, "other", missed) },
+          ...MISS_REASONS.map((reason) => ({ label: reason.label, onClick: () => talkAbout(plan.id, reason.id, hasMissed) })),
+          { label: "Something else", onClick: () => talkAbout(plan.id, "other", hasMissed) },
         ];
         return (
           <>
             <DrawerHeader emoji={activity?.emoji ?? plan.emoji} title={it.title} subtitle={alertFact(alert)} />
+            {note && coachNote(note)}
             {notLately ? (
               <DrawerOptions label="What got in the way?" options={reasons} />
             ) : (
               <DrawerOptions
                 label="Done some, just not logged?"
                 options={[
-                  { label: "Yes, log it", onClick: () => catchUp(plan.id, activity?.id) },
-                  { label: "Not lately", onClick: () => setNotLately(true) },
+                  { testId: "coach-item-log", label: "Yes, log it", onClick: () => catchUp(plan.id, activity?.id) },
+                  { testId: "coach-item-not-lately", label: "Not lately", onClick: () => setNotLately(true) },
                 ]}
               />
             )}
             <DrawerOptions
               options={[
-                { label: `Talk to ${coach.name}`, onClick: () => talkAbout(plan.id, "talk", missed) },
-                { label: "Open plan", onClick: () => openPlan(plan.id) },
+                {
+                  testId: alert.status === "off_track" ? "coach-off-track-adjust" : "coach-item-talk",
+                  label: alert.status === "off_track" ? `Adjust with ${coach.name}` : `Talk to ${coach.name}`,
+                  disabled: busy,
+                  onClick: () => talkAbout(plan.id, "talk", hasMissed),
+                },
+                ...(alert.status === "missed" && alert.weekStatus !== "off_track" && alert.missed?.done === 0
+                  ? [
+                      {
+                        label: "Keep going this week",
+                        disabled: busy,
+                        onClick: () =>
+                          post.mutate({ path: `/follow-through/plans/${encodeURIComponent(plan.id)}/keep-going`, body: {} }),
+                      },
+                    ]
+                  : []),
+                {
+                  label: "Pause this plan",
+                  disabled: busy,
+                  onClick: () =>
+                    post.mutate({
+                      path: `/plans/${encodeURIComponent(plan.id)}/pause`,
+                      body: { reason: alert.status === "off_track" ? "Paused after off-track week" : "Paused from coach check-in" },
+                    }),
+                },
+                {
+                  label: "Archive this plan",
+                  disabled: busy,
+                  onClick: () => post.mutate({ path: `/plans/${encodeURIComponent(plan.id)}/archive`, body: {} }),
+                },
+                ...(hideOpenPlan ? [] : [{ label: "Open plan", onClick: () => openPlan(plan.id) }]),
               ]}
             />
           </>
         );
       }
-      case "quiet_batch": {
+      case "checkin_batch": {
         const allIds = it.plans.map((p) => p.plan.id);
-        const pickedIds = selectedQuietIds.length ? selectedQuietIds.filter((id) => allIds.includes(id)) : allIds;
+        const pickedIds = selectedCheckinIds.length ? selectedCheckinIds.filter((id) => allIds.includes(id)) : allIds;
         const activeIds = pickedIds.length ? pickedIds : allIds;
-        const toggleQuietPlan = (id: string) => {
-          setSelectedQuietIds((prev) => {
+        const toggleCheckinPlan = (id: string) => {
+          setSelectedCheckinIds((prev) => {
             const current = prev.length ? prev : allIds;
             if (current.includes(id)) return current.length > 1 ? current.filter((x) => x !== id) : current;
             return [...current, id];
           });
         };
-        const singleSelected = activeIds.length === 1 ? it.plans.find((p) => p.plan.id === activeIds[0])?.plan : undefined;
+        const activeEntries = it.plans.filter((p) => activeIds.includes(p.plan.id));
+        const hasMissed = activeEntries.some((p) => !!p.alert.missed);
+        const singleSelected = activeEntries.length === 1 ? activeEntries[0].plan : undefined;
         const reasons: DrawerOption[] = [
           ...MISS_REASONS.map((reason) => ({
             label: reason.label,
-            onClick: () => talkAbout(activeIds[0], reason.id, false, activeIds),
+            onClick: () => talkAbout(activeIds[0], reason.id, hasMissed, activeIds),
           })),
-          { label: "Something else", onClick: () => talkAbout(activeIds[0], "other", false, activeIds) },
+          { label: "Something else", onClick: () => talkAbout(activeIds[0], "other", hasMissed, activeIds) },
         ];
         return (
           <>
-            <DrawerHeader emoji="⏳" title={it.title} subtitle={quietBatchFact(it.plans)} />
+            <DrawerHeader
+              icon={it.hasOffTrack ? <CircleX className="h-10 w-10 text-red-500" /> : <Clock className="h-10 w-10 text-amber-500" />}
+              title={it.title}
+              subtitle={checkinBatchFact(it.plans)}
+            />
             <DrawerOptions
               label="Applies to"
               options={it.plans.map((entry) => {
                 const checked = activeIds.includes(entry.plan.id);
+                const isOffTrack = entry.alert.status === "off_track";
                 return {
-                  testId: `coach-quiet-plan-${entry.plan.id}`,
+                  testId: `coach-checkin-plan-${entry.plan.id}`,
                   label: `${entry.plan.emoji ?? entry.plan.activities[0]?.emoji ?? "📋"} ${entry.plan.goal}`,
                   trailing: (
                     <span className="flex items-center gap-2">
-                      <span className="text-[13px] text-muted-foreground">{entry.quietDays}d</span>
+                      <span className={isOffTrack ? "text-[12px] font-semibold text-red-500" : "text-[12px] text-muted-foreground"}>
+                        {checkinPlanTag(entry.alert)}
+                      </span>
                       <span
                         className={`flex h-[22px] w-[22px] items-center justify-center rounded-full ${
                           checked ? "bg-primary text-primary-foreground" : "border border-border"
@@ -300,7 +285,7 @@ export function CoachItemDrawer({ item, onClose, onCheckIn, hideOpenPlan }: Coac
                       </span>
                     </span>
                   ),
-                  onClick: () => toggleQuietPlan(entry.plan.id),
+                  onClick: () => toggleCheckinPlan(entry.plan.id),
                 };
               })}
             />
@@ -328,7 +313,7 @@ export function CoachItemDrawer({ item, onClose, onCheckIn, hideOpenPlan }: Coac
             )}
             <DrawerOptions
               options={[
-                { label: `Talk to ${coach.name}`, onClick: () => talkAbout(activeIds[0], "talk", false, activeIds) },
+                { label: `Talk to ${coach.name}`, onClick: () => talkAbout(activeIds[0], "talk", hasMissed, activeIds) },
                 ...(singleSelected && !hideOpenPlan
                   ? [{ label: "Open plan", onClick: () => openPlan(singleSelected.id) }]
                   : []),

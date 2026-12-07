@@ -1,6 +1,6 @@
 // The Coach tab's rules, shared by the iPhone app and the web app so both always agree:
 // the coaching switches, when a plan needs you, and what the coach is waiting on you for.
-import { planPace, planWeekStatus } from "./pace";
+import { planWeekStatus, type WeekPlanStatus } from "./pace";
 import { atRiskMotivationLine } from "./motivation";
 export { atRiskMotivationLine };
 import type { MissedWeek } from "./streak";
@@ -58,18 +58,20 @@ export interface CoachMetric {
 
 export interface PlanAlert<P extends CoachPlan = CoachPlan> {
   plan: P;
-  status: "quiet" | "at_risk" | "off_track" | "missed";
+  /** Primary severity: off_track (this week failed) > missed (last week missed, unaddressed) > at_risk (cutting it close). */
+  status: "at_risk" | "off_track" | "missed";
+  /** Live current-week standing from planWeekStatus, always preserved alongside missed. */
+  weekStatus: WeekPlanStatus;
   quietDays: number;
   /** Sessions still needed this week, and days left to fit them. */
   needed: number;
   daysLeft: number;
-  doneDays?: number;
-  target?: number;
-  /** Human coach motivation line when at risk this week. */
+  doneDays: number;
+  target: number;
+  /** Human coach motivation line when cutting it close this week (without an unaddressed miss). */
   motivation?: string;
+  /** Unaddressed failure from last week, preserved even when this week is off_track or at_risk. */
   missed: MissedWeek | null;
-  /** The coach's silent "gone quiet" message, when it sent one. */
-  nudge?: CoachRequest;
 }
 
 export interface AtRiskPlanEntry<P extends CoachPlan = CoachPlan> {
@@ -80,7 +82,7 @@ export interface AtRiskPlanEntry<P extends CoachPlan = CoachPlan> {
   target: number;
 }
 
-export interface QuietPlanEntry<P extends CoachPlan = CoachPlan> {
+export interface CheckinPlanEntry<P extends CoachPlan = CoachPlan> {
   plan: P;
   quietDays: number;
   alert: PlanAlert<P>;
@@ -98,7 +100,7 @@ interface ItemBase {
 /** Everything the coach is waiting on you for, as one list. */
 export type CoachItem<P extends CoachPlan = CoachPlan, A extends CoachAttention = CoachAttention, M extends CoachMetric = CoachMetric> =
   | (ItemBase & { kind: "alert"; alert: PlanAlert<P> })
-  | (ItemBase & { kind: "quiet_batch"; plans: QuietPlanEntry<P>[] })
+  | (ItemBase & { kind: "checkin_batch"; plans: CheckinPlanEntry<P>[]; hasOffTrack: boolean })
   | (ItemBase & { kind: "at_risk_batch"; plans: AtRiskPlanEntry<P>[]; motivation: string; weekStartKey: string })
   | (ItemBase & { kind: "inactivity"; notice: CoachInactivityNotice; plan?: P })
   | (ItemBase & { kind: "request"; request: CoachRequest; plan?: P })
@@ -202,32 +204,36 @@ export function quietFor(state: FollowThroughState | undefined, planId: string, 
   return quiet && quietThrough(quiet) >= dayKey(now) ? quiet : undefined;
 }
 
-/** Gone quiet, at risk this week, or missed last week: what the home card's warning and the Coach tab show. */
+/** True when last week's miss was already addressed with the coach (talked through, caught up, paused, or kept going). */
+export function isMissedWeekAddressed(
+  state: FollowThroughState | undefined,
+  planId: string,
+  now = new Date(),
+  timezone?: string | null,
+): boolean {
+  const prevWeekStartKey = addDaysToDateKey(getPlanWeekStartKey(now, timezone), -7);
+  if (state?.missedWeeks?.[planId]?.week === prevWeekStartKey) return true;
+  const talkedAt = state?.monitoring?.quiet?.[planId]?.at;
+  if (!talkedAt) return false;
+  return getPlanWeekStartKey(new Date(talkedAt), timezone) >= prevWeekStartKey;
+}
+
+/**
+ * Single source of truth for whether a plan needs coach attention (used by both the Coach tab
+ * and the Plan page's inline Coach banner). Combines live current-week achievability with any
+ * unaddressed failure from last week so neither surface is ever blind to the other week.
+ */
 export function planAlert<P extends CoachPlan>(input: {
   plan: P;
   entries: CoachEntry[];
   state?: FollowThroughState;
+  answeredMisses?: string[];
   now?: Date;
 }): PlanAlert<P> | null {
-  const { plan, state, now = new Date() } = input;
-  // A paused plan asks nothing: they already said they can't do it for now.
-  if (plan.isPaused || quietFor(state, plan.id, now)) return null;
+  const { plan, state, answeredMisses, now = new Date() } = input;
+  // A paused, archived, or already-addressed plan asks nothing.
+  if (plan.isPaused || plan.archivedAt || plan.deletedAt || quietFor(state, plan.id, now)) return null;
   const logs = input.entries.filter((e) => !e.deletedAt && plan.activities.some((a) => a.id === e.activityId));
-  const role = state?.supports[plan.id]?.coaching?.role;
-  const coached = !!role && role !== "tracking";
-  const nudge = coached
-    ? state?.monitoring?.requests.find(
-        (r) => r.kind === "nudge" && r.planIds.includes(plan.id) && !r.resolvedAt && !r.closedAt,
-      )
-    : undefined;
-  const pace = coached
-    ? planPace({
-        timesPerWeek: plan.timesPerWeek,
-        startedAt: new Date(plan.createdAt),
-        now,
-        logDates: logs.map((e) => new Date(e.datetime)),
-      })
-    : null;
   const week = plan.progress?.weeks?.find((w) => sameWeek(w.startDate, now));
   const weekTarget = typeof week?.plannedActivities === "number" ? week.plannedActivities : plan.timesPerWeek;
   const weekStatus = planWeekStatus({
@@ -244,30 +250,28 @@ export function planAlert<P extends CoachPlan>(input: {
     entries: logs,
     now,
   });
+  // Finishing this week's target proves they're back on track: clear any prior alert.
+  if (weekStatus.status === "completed") return null;
+
+  const rawMissed = plan.progress?.achievement?.missedLastWeek ?? null;
+  const missAddressed =
+    !rawMissed || !!answeredMisses?.includes(plan.id) || isMissedWeekAddressed(state, plan.id, now);
+  const missed = missAddressed ? null : rawMissed;
+
+  const offTrack = weekStatus.status === "off_track";
   const atRisk = weekStatus.status === "at_risk";
-  // A missed week they already talked through during that week isn't asked about again.
-  const talkedAt = state?.monitoring?.quiet?.[plan.id]?.at;
-  const talkedLastWeek = !!talkedAt && sameWeek(talkedAt, new Date(now.getTime() - 7 * 86_400_000));
-  const missed = talkedLastWeek ? null : (plan.progress?.achievement?.missedLastWeek ?? null);
-  // Answering the coach's nudge (remind me tomorrow, or let it go) quiets the alert for a day.
-  const answeredNudge = state?.monitoring?.requests.some(
-    (r) =>
-      r.kind === "nudge" &&
-      r.planIds.includes(plan.id) &&
-      !!r.resolvedAt &&
-      now.getTime() - new Date(r.resolvedAt).getTime() < 86_400_000,
-  );
-  const slipping = !!nudge || (pace === "slipping" && !answeredNudge);
-  if (!slipping && !atRisk && !missed) return null;
+  if (!offTrack && !atRisk && !missed) return null;
+
   const last = logs.reduce<DateValue>(
     (latest, e) => (new Date(e.datetime) > new Date(latest) ? e.datetime : latest),
     plan.createdAt,
   );
-  const status = nudge ? "quiet" : atRisk ? "at_risk" : slipping ? "quiet" : "missed";
+  const status: PlanAlert["status"] = offTrack ? "off_track" : missed ? "missed" : "at_risk";
   return {
     plan,
     status,
-    quietDays: daysBetween(last, now),
+    weekStatus: weekStatus.status,
+    quietDays: Math.max(0, daysBetween(last, now)),
     needed: weekStatus.needed,
     daysLeft: weekStatus.daysLeft,
     doneDays: weekStatus.doneDays,
@@ -276,81 +280,131 @@ export function planAlert<P extends CoachPlan>(input: {
       ? { motivation: atRiskMotivationLine({ planIds: [plan.id], weekStartKey: weekStatus.weekStartKey }) }
       : {}),
     missed,
-    nudge,
   };
 }
 
+/** Compact summary of an unaddressed last-week miss for combined copy. */
+export function missedWeekShort(missed: MissedWeek): string {
+  if (missed.done === 0) return missed.inARow > 1 ? `${missed.inARow} missed weeks` : "0 last week";
+  if (missed.done !== undefined && missed.target !== undefined) return `${missed.done} of ${missed.target} last week`;
+  if (missed.inARow > 1) return `${missed.inARow} missed weeks`;
+  return "Missed last week";
+}
+
 export const alertTitle = (alert: PlanAlert) => {
-  if (alert.status === "quiet") return `${alert.plan.goal} has gone quiet`;
+  if (alert.status === "off_track") {
+    if (alert.missed) {
+      return alert.missed.inARow > 1
+        ? `${alert.plan.goal} · ${alert.missed.inARow + 1} weeks off track`
+        : `${alert.plan.goal} is off track again`;
+    }
+    return `${alert.plan.goal} is off track this week`;
+  }
   if (alert.status === "at_risk") return `${alert.plan.goal} is at risk this week`;
-  if (alert.status === "off_track") return `${alert.plan.goal} is off track this week`;
   if (alert.missed?.done === 0) return `${alert.plan.goal} had no logs last week`;
   return `${alert.plan.goal} missed last week`;
 };
 
 /** One short fact: the Recent row's second line and the drawer's subtitle. */
 export function alertFact(alert: PlanAlert) {
-  if (alert.status === "quiet") return `${alert.quietDays} ${alert.quietDays === 1 ? "day" : "days"} without a log`;
+  if (alert.status === "off_track") {
+    if (alert.missed) return `${missedWeekShort(alert.missed)} · ${alert.doneDays} of ${alert.target} this week`;
+    return `${alert.doneDays} of ${alert.target} sessions this week`;
+  }
   if (alert.status === "at_risk")
     return `${alert.needed} ${alert.needed === 1 ? "session" : "sessions"} left · ${alert.daysLeft} ${alert.daysLeft === 1 ? "day" : "days"} to go`;
-  if (alert.status === "off_track")
-    return `${alert.doneDays ?? 0} of ${alert.target ?? 0} sessions this week`;
   const m = alert.missed;
+  if (alert.weekStatus === "at_risk" && m) {
+    return `${missedWeekShort(m)} · ${alert.needed} left, ${alert.daysLeft}d to go`;
+  }
   if (m && m.done === 0) return m.inARow > 1 ? `0 sessions · ${m.inARow} weeks in a row` : "0 sessions · Pause or keep going?";
+  if (m && m.done !== undefined && m.target !== undefined) {
+    const suffix =
+      m.inARow > 1
+        ? ` · ${m.inARow} in a row`
+        : m.streakBefore > m.streakAfter
+          ? ` · Streak ${m.streakBefore} → ${m.streakAfter}`
+          : "";
+    return `${m.done} of ${m.target} last week${suffix}`;
+  }
   if (m && m.streakBefore > m.streakAfter) return `Streak ${m.streakBefore} → ${m.streakAfter}`;
   return m && m.inARow > 1 ? `${m.inARow} weeks in a row` : "Last week slipped by";
 }
 
-/** One short fact for a bundled quiet drawer: "3–4 days without a log" or "4 days without a log". */
-export function quietBatchFact(plans: Pick<QuietPlanEntry, "quietDays">[]) {
+/** Inline Plan page Coach banner copy, shared by iPhone and Web so both read identically. */
+export function planBannerCopy(alert: PlanAlert): { title: string; subtitle: string } {
+  if (alert.status === "off_track") {
+    if (alert.missed) {
+      return {
+        title:
+          alert.missed.inARow > 1
+            ? `${alert.missed.inARow + 1} weeks off track · ${alert.doneDays} of ${alert.target}`
+            : `Off track again · ${alert.doneDays} of ${alert.target}`,
+        subtitle: `${missedWeekShort(alert.missed)} · Tap to check in or pause`,
+      };
+    }
+    return {
+      title: `This week didn't work out · ${alert.doneDays} of ${alert.target}`,
+      subtitle: "Tap to check in, adjust, or pause",
+    };
+  }
+  if (alert.status === "missed") {
+    if (alert.weekStatus === "at_risk" && alert.missed) {
+      return {
+        title: `Missed last week · ${alert.needed} left, ${alert.daysLeft}d to go`,
+        subtitle: `${missedWeekShort(alert.missed)} · Tap to log or check in`,
+      };
+    }
+    return {
+      title: alert.missed?.done === 0 ? "No logs last week" : "Missed last week",
+      subtitle: `${alertFact(alert)} · Tap to check in`,
+    };
+  }
+  return {
+    title: `Cutting it close · ${alert.needed} left, ${alert.daysLeft}d to go`,
+    subtitle: "Tap to log, adjust, or pause",
+  };
+}
+
+/** Concise trailing status tag for each plan inside a bundled check-in drawer. */
+export function checkinPlanTag(alert: PlanAlert): string {
+  if (alert.status === "off_track") {
+    if (alert.missed) return "Off track again";
+    return `Off track · ${alert.doneDays}/${alert.target}`;
+  }
+  if (alert.weekStatus === "at_risk") return `Missed · ${alert.needed} left`;
+  if (alert.missed?.done === 0) return "0 last wk";
+  if (alert.missed?.done !== undefined && alert.missed?.target !== undefined)
+    return `${alert.missed.done}/${alert.missed.target} last wk`;
+  return "Missed last wk";
+}
+
+/** One short title for a bundled check-in row on the Coach tab. */
+export function checkinBatchTitle(plans: Pick<CheckinPlanEntry, "alert">[]): string {
+  const offTrack = plans.filter((p) => p.alert.status === "off_track").length;
+  const missedOnly = plans.length - offTrack;
+  if (offTrack === plans.length) return `${plans.length} plans are off track`;
+  if (offTrack === 0) return `${plans.length} plans missed last week`;
+  return `${offTrack} off track · ${missedOnly} missed`;
+}
+
+/** One short fact for a bundled check-in drawer: "3–4 days without a log" or "Off track this week". */
+export function checkinBatchFact(plans: Pick<CheckinPlanEntry, "quietDays" | "alert">[]): string {
   if (!plans.length) return "";
-  const days = plans.map((p) => p.quietDays);
+  const days = plans.map((p) => p.quietDays).filter((d) => d > 0);
+  if (!days.length) return "Pick the plans to check in on";
   const min = Math.min(...days);
   const max = Math.max(...days);
   if (min === max) return `${max} ${max === 1 ? "day" : "days"} without a log`;
   return `${min}–${max} days without a log`;
 }
 
-/** Shortcut alert for the Plan page's inline Coach banner when a plan is at risk or off track. */
-export function planBannerAlert<P extends CoachPlan>(input: {
-  plan: P;
-  entries: CoachEntry[];
-  now?: Date;
-}): PlanAlert<P> | null {
-  const { plan, now = new Date() } = input;
-  if (plan.isPaused || plan.archivedAt || plan.deletedAt) return null;
-  const logs = input.entries.filter((e) => !e.deletedAt && plan.activities.some((a) => a.id === e.activityId));
-  const week = plan.progress?.weeks?.find((w) => sameWeek(w.startDate, now));
-  const weekTarget = typeof week?.plannedActivities === "number" ? week.plannedActivities : plan.timesPerWeek;
-  const weekStatus = planWeekStatus({
-    plan: {
-      outlineType: plan.outlineType,
-      timesPerWeek: weekTarget,
-      createdAt: plan.createdAt,
-      finishingDate: plan.finishingDate,
-      isPaused: plan.isPaused,
-      pauseHistory: plan.pauseHistory,
-      activities: plan.activities,
-      sessions: plan.sessions,
-    },
-    entries: logs,
-    now,
-  });
-  if (weekStatus.status !== "at_risk" && weekStatus.status !== "off_track") return null;
-  return {
-    plan,
-    status: weekStatus.status,
-    quietDays: 0,
-    needed: weekStatus.needed,
-    daysLeft: weekStatus.daysLeft,
-    doneDays: weekStatus.doneDays,
-    target: weekStatus.target,
-    ...(weekStatus.status === "at_risk"
-      ? { motivation: atRiskMotivationLine({ planIds: [plan.id], weekStartKey: weekStatus.weekStartKey }) }
-      : {}),
-    missed: null,
-  };
-}
+const checkinSeverity = (alert: PlanAlert): number => {
+  if (alert.status === "off_track" && alert.missed) return 3;
+  if (alert.status === "off_track") return 2;
+  if (alert.status === "missed" && alert.weekStatus === "at_risk") return 1;
+  return 0;
+};
 
 /** A plan alert as a coach item, for the Coach tab's list and the home card's drawer. */
 export const alertItem = <P extends CoachPlan, A extends CoachAttention = CoachAttention, M extends CoachMetric = CoachMetric>(
@@ -395,38 +449,37 @@ export function coachItems<P extends CoachPlan, A extends CoachAttention, M exte
   const planOf = (id?: string) => plans.find((p) => p.id === id);
   const items: CoachItem<P, A, M>[] = [];
   const atRiskAlerts: PlanAlert<P>[] = [];
-  const quietAlerts: PlanAlert<P>[] = [];
+  const checkinAlerts: PlanAlert<P>[] = [];
   for (const plan of active.filter((p) => planCoachingOn(state, p.id))) {
-    const alert = planAlert({ plan, entries: input.entries, state, now });
+    const alert = planAlert({ plan, entries: input.entries, state, answeredMisses: input.answeredMisses, now });
     if (!alert) continue;
-    if (alert.status === "missed" && input.answeredMisses.includes(plan.id)) continue;
     if (alert.status === "at_risk") {
       atRiskAlerts.push(alert);
       continue;
     }
-    if (alert.status === "quiet") {
-      quietAlerts.push(alert);
-      continue;
-    }
-    items.push(alertItem<P, A, M>(alert, now));
+    checkinAlerts.push(alert);
   }
-  if (quietAlerts.length === 1) {
-    items.push(alertItem<P, A, M>(quietAlerts[0], now));
-  } else if (quietAlerts.length > 1) {
-    const sorted = [...quietAlerts].sort((a, b) => b.quietDays - a.quietDays);
-    const batchPlans: QuietPlanEntry<P>[] = sorted.map((a) => ({
+  if (checkinAlerts.length === 1) {
+    items.push(alertItem<P, A, M>(checkinAlerts[0], now));
+  } else if (checkinAlerts.length > 1) {
+    const sorted = [...checkinAlerts].sort(
+      (a, b) => checkinSeverity(b) - checkinSeverity(a) || b.quietDays - a.quietDays,
+    );
+    const batchPlans: CheckinPlanEntry<P>[] = sorted.map((a) => ({
       plan: a.plan,
       quietDays: a.quietDays,
       alert: a,
     }));
+    const hasOffTrack = batchPlans.some((p) => p.alert.status === "off_track");
     items.push({
-      kind: "quiet_batch",
-      id: `quiet-batch:${batchPlans.map((p) => p.plan.id).sort().join(",")}`,
-      title: `${batchPlans.length} plans have gone quiet`,
+      kind: "checkin_batch",
+      id: `checkin-batch:${batchPlans.map((p) => p.plan.id).sort().join(",")}`,
+      title: checkinBatchTitle(batchPlans),
       label: batchPlans.map((p) => `${p.plan.emoji ?? ""} ${p.plan.goal}`.trim()).join(" · "),
-      emoji: "⏳",
+      emoji: hasOffTrack ? "❌" : "⏳",
       at: now.toISOString(),
       plans: batchPlans,
+      hasOffTrack,
     });
   }
   if (atRiskAlerts.length === 1) {

@@ -8,9 +8,10 @@ import { Text } from "@/components/typography/Text";
 import { ChevronRight, Medal, Pencil, Settings2, Sprout } from "lucide-react-native";
 import Svg, { Defs, LinearGradient, Stop, Rect } from "react-native-svg";
 import { router } from "expo-router";
-import { alertItem, planBannerAlert } from "@tsw/prisma/follow-through/coach-inbox";
+import { alertItem, planAlert, planBannerCopy } from "@tsw/prisma/follow-through/coach-inbox";
 import { Heading, IconButton, useColors, Copy, Panel, s } from "@/components/ui";
 import { useCurrentUser } from "@/data/queries";
+import { useFollowThrough } from "@/features/follow-through/api";
 import { coachAvatar } from "@/features/coach/avatar";
 import { CoachItemDrawer } from "@/features/coach/inbox/CoachItemDrawer";
 import type { CoachItem } from "@/features/coach/types";
@@ -42,11 +43,13 @@ export function PlanCard({
 }: Props) {
   const c = useColors();
   const user = useCurrentUser().data;
+  const followThrough = useFollowThrough();
   const [editing, setEditing] = useState<ActivityEntry>();
   const [editingActivity, setEditingActivity] = useState<Activity>();
   const [settings, setSettings] = useState(false);
   const [coachOpen, setCoachOpen] = useState(false);
-  const bannerAlert = detail && own ? planBannerAlert({ plan, entries }) : null;
+  const bannerAlert = detail && own ? planAlert({ plan, entries, state: followThrough.data?.state }) : null;
+  const bannerCopy = bannerAlert ? planBannerCopy(bannerAlert) : null;
   const achievedColor = plan.progress?.lifestyleAchievement?.isAchieved
     ? "#f59e0b"
     : plan.progress?.habitAchievement?.isAchieved
@@ -160,15 +163,11 @@ export function PlanCard({
           />
         )}
       </Reveal>
-      {detail && bannerAlert && (
+      {detail && bannerAlert && bannerCopy && (
         <Pressable
           testID={`plan-coach-banner-${bannerAlert.status}`}
           accessibilityRole="button"
-          accessibilityLabel={
-            bannerAlert.status === "at_risk"
-              ? `Cutting it close, ${bannerAlert.needed} left and ${bannerAlert.daysLeft} days to go. Tap to log, adjust, or pause`
-              : `This week didn't work out. Tap to adjust target or pause`
-          }
+          accessibilityLabel={`${bannerCopy.title}. ${bannerCopy.subtitle}`}
           onPress={() => setCoachOpen(true)}
           style={({ pressed }) => ({
             flexDirection: "row",
@@ -184,12 +183,10 @@ export function PlanCard({
           <Image source={coachAvatar(user?.coachPersonality === "STRATEGIST")} style={{ width: 28, height: 28 }} />
           <View style={{ flex: 1, minWidth: 0, gap: 1 }}>
             <Text numberOfLines={1} style={{ color: c.text, fontSize: 14, fontWeight: "600" }}>
-              {bannerAlert.status === "at_risk"
-                ? `Cutting it close · ${bannerAlert.needed} left, ${bannerAlert.daysLeft}d to go`
-                : `This week didn't work out · ${bannerAlert.doneDays ?? 0} of ${bannerAlert.target ?? 0}`}
+              {bannerCopy.title}
             </Text>
             <Text numberOfLines={1} style={{ color: c.muted, fontSize: 12 }}>
-              {bannerAlert.status === "at_risk" ? "Tap to log, adjust, or pause" : "Tap to adjust target or pause"}
+              {bannerCopy.subtitle}
             </Text>
           </View>
           <ChevronRight size={16} color={c.muted} />

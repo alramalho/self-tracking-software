@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Image, View } from "react-native";
-import { Check } from "lucide-react-native";
+import { Check, CircleX, Clock } from "lucide-react-native";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { router } from "expo-router";
 import { Text } from "@/components/typography/Text";
@@ -17,7 +17,7 @@ import { VoiceLogDrawer } from "@/features/voice-log/VoiceLogDrawer";
 import type { VoiceLogCatchUp, VoiceLogFollowUp } from "@/features/voice-log/types";
 import { MISS_REASONS } from "@/features/timeline/home-cards/miss-reasons";
 import type { TalkReason } from "../talk/types";
-import { alertFact, quietBatchFact } from "../model";
+import { alertFact, checkinBatchFact, checkinPlanTag, missedWeekShort } from "../model";
 import { canContinue, openPlanContinue, prefetchContinuation } from "../continue/open";
 import type { CoachChatOpening, CoachItem, CoachItemDrawerProps } from "../types";
 
@@ -27,7 +27,14 @@ export function CoachItemDrawer({ item, onClose, onCheckIn, hideOpenPlan }: Coac
   const client = useQueryClient();
   const user = useCurrentUser().data;
   const coach = coachIdentity(user?.coachPersonality);
+  const closeAll = () => {
+    setVoice(undefined);
+    setCatchUp(undefined);
+    onClose();
+  };
   const done = async () => {
+    setVoice(undefined);
+    setCatchUp(undefined);
     await client.invalidateQueries();
     onClose();
   };
@@ -84,13 +91,15 @@ export function CoachItemDrawer({ item, onClose, onCheckIn, hideOpenPlan }: Coac
   const [catchUp, setCatchUp] = useState<VoiceLogCatchUp>();
   const [notLately, setNotLately] = useState(false);
   const [selectedBatchPlanId, setSelectedBatchPlanId] = useState<string | null>(null);
-  const [selectedQuietIds, setSelectedQuietIds] = useState<string[]>([]);
+  const [selectedCheckinIds, setSelectedCheckinIds] = useState<string[]>([]);
   useEffect(() => {
+    setVoice(undefined);
+    setCatchUp(undefined);
     setNotLately(false);
     setSelectedBatchPlanId(null);
-    setSelectedQuietIds(item?.kind === "quiet_batch" ? item.plans.map((p) => p.plan.id) : []);
+    setSelectedCheckinIds(item?.kind === "checkin_batch" ? item.plans.map((p) => p.plan.id) : []);
   }, [item?.id]);
-  if (voice) return <VoiceLogDrawer followUp={voice} onClose={onClose} />;
+  if (voice) return <VoiceLogDrawer followUp={voice} onClose={closeAll} />;
   if (catchUp) return <VoiceLogDrawer catchUp={catchUp} onClose={() => void done()} />;
   if (!item) return null;
   const busy = talk.isPending || post.isPending || noticeAction.isPending;
@@ -128,7 +137,7 @@ export function CoachItemDrawer({ item, onClose, onCheckIn, hideOpenPlan }: Coac
         const { alert } = it;
         const plan = alert.plan;
         const activity = plan.activities[0];
-        const missed = alert.status === "missed";
+        const hasMissed = !!alert.missed;
         if (alert.status === "at_risk") {
           return (
             <>
@@ -168,92 +177,25 @@ export function CoachItemDrawer({ item, onClose, onCheckIn, hideOpenPlan }: Coac
             </>
           );
         }
-        if (alert.status === "off_track") {
-          return (
-            <>
-              <DrawerHeader emoji={activity?.emoji ?? plan.emoji} title={it.title} subtitle={alertFact(alert)} />
-              {coachNote("This week's target is out of reach — still worth logging what you can, or we can dial the target back or pause it.")}
-              <DrawerButton
-                testID="coach-off-track-adjust"
-                label={`Adjust with ${coach.name}`}
-                disabled={busy}
-                onPress={() => void talkAbout(plan.id, "talk", false)}
-              />
-              <DrawerOptions
-                label="Or"
-                options={[
-                  {
-                    testID: "coach-off-track-log",
-                    label: `Log ${activity?.title ?? plan.goal} anyway`,
-                    disabled: busy,
-                    onPress: () => logPlan(plan.activities.length === 1 ? activity?.id : undefined),
-                  },
-                  {
-                    testID: "coach-off-track-pause",
-                    label: "Pause this plan",
-                    disabled: busy,
-                    onPress: () =>
-                      post.mutate({ path: `/plans/${encodeURIComponent(plan.id)}/pause`, body: { reason: "Paused after off-track week" } }),
-                  },
-                  {
-                    testID: "coach-off-track-archive",
-                    label: "Archive this plan",
-                    disabled: busy,
-                    onPress: () => post.mutate({ path: `/plans/${encodeURIComponent(plan.id)}/archive`, body: {} }),
-                  },
-                ]}
-              />
-            </>
-          );
-        }
-        if (missed && alert.missed?.done === 0) {
-          return (
-            <>
-              <DrawerHeader emoji={activity?.emoji ?? plan.emoji} title={it.title} subtitle={alertFact(alert)} />
-              {coachNote("Nothing logged all week — no judgment, life happens. Pause it for now, or keep it active this week?")}
-              <DrawerOptions
-                options={[
-                  {
-                    testID: "coach-item-log",
-                    label: "Yes, I did some — log it",
-                    emoji: "✅",
-                    onPress: () =>
-                      setCatchUp({ planId: plan.id, activityId: plan.activities.length === 1 ? activity?.id : undefined }),
-                  },
-                  {
-                    testID: "coach-missed-pause",
-                    label: "Pause this plan",
-                    emoji: "⏸️",
-                    disabled: busy,
-                    onPress: () =>
-                      post.mutate({ path: `/plans/${encodeURIComponent(plan.id)}/pause`, body: { reason: "Paused after quiet week" } }),
-                  },
-                  {
-                    testID: "coach-missed-keep",
-                    label: "Keep going this week",
-                    emoji: "💪",
-                    disabled: busy,
-                    onPress: () =>
-                      post.mutate({ path: `/follow-through/plans/${encodeURIComponent(plan.id)}/keep-going`, body: {} }),
-                  },
-                  {
-                    testID: "coach-missed-archive",
-                    label: "Archive this plan",
-                    disabled: busy,
-                    onPress: () => post.mutate({ path: `/plans/${encodeURIComponent(plan.id)}/archive`, body: {} }),
-                  },
-                ]}
-              />
-            </>
-          );
-        }
+        // Unified accountability check-in for off_track and/or unaddressed missed last week.
+        const note =
+          alert.status === "off_track" && alert.missed
+            ? `Last week slipped (${missedWeekShort(alert.missed)}) and this week's target is out of reach (${alert.doneDays} of ${alert.target}). Did you do some without logging, or what got in the way?`
+            : alert.status === "off_track"
+              ? `This week's target is out of reach (${alert.doneDays} of ${alert.target}) — still worth logging what you did, or we can adjust or pause.`
+              : alert.weekStatus === "at_risk" && alert.missed
+                ? `Last week slipped (${missedWeekShort(alert.missed)}), and this week is cutting it close (${alert.needed} left, ${alert.daysLeft}d to go).`
+                : alert.missed?.done === 0
+                  ? "Nothing logged all week — no judgment, life happens. Did you do some without logging, or what got in the way?"
+                  : null;
         const reasons: DrawerOption[] = [
-          ...MISS_REASONS.map((r) => ({ label: r.label, emoji: r.emoji, onPress: () => void talkAbout(plan.id, r.id, missed) })),
-          { label: "Something else", emoji: "💬", onPress: () => void talkAbout(plan.id, "other", missed) },
+          ...MISS_REASONS.map((r) => ({ label: r.label, emoji: r.emoji, onPress: () => void talkAbout(plan.id, r.id, hasMissed) })),
+          { label: "Something else", emoji: "💬", onPress: () => void talkAbout(plan.id, "other", hasMissed) },
         ];
         return (
           <>
             <DrawerHeader emoji={activity?.emoji ?? plan.emoji} title={it.title} subtitle={alertFact(alert)} />
+            {note && coachNote(note)}
             {notLately ? (
               <DrawerOptions label="What got in the way?" options={reasons} />
             ) : (
@@ -273,47 +215,88 @@ export function CoachItemDrawer({ item, onClose, onCheckIn, hideOpenPlan }: Coac
             )}
             <DrawerOptions
               options={[
-                { label: `Talk to ${coach.name}`, onPress: () => void talkAbout(plan.id, "talk", missed) },
-                { label: "Open plan", onPress: () => openPlan(plan.id) },
+                {
+                  testID: alert.status === "off_track" ? "coach-off-track-adjust" : "coach-item-talk",
+                  label: alert.status === "off_track" ? `Adjust with ${coach.name}` : `Talk to ${coach.name}`,
+                  disabled: busy,
+                  onPress: () => void talkAbout(plan.id, "talk", hasMissed),
+                },
+                ...(alert.status === "missed" && alert.weekStatus !== "off_track" && alert.missed?.done === 0
+                  ? [
+                      {
+                        testID: "coach-missed-keep",
+                        label: "Keep going this week",
+                        disabled: busy,
+                        onPress: () =>
+                          post.mutate({ path: `/follow-through/plans/${encodeURIComponent(plan.id)}/keep-going`, body: {} }),
+                      },
+                    ]
+                  : []),
+                {
+                  testID: "coach-item-pause",
+                  label: "Pause this plan",
+                  disabled: busy,
+                  onPress: () =>
+                    post.mutate({
+                      path: `/plans/${encodeURIComponent(plan.id)}/pause`,
+                      body: { reason: alert.status === "off_track" ? "Paused after off-track week" : "Paused from coach check-in" },
+                    }),
+                },
+                {
+                  testID: "coach-item-archive",
+                  label: "Archive this plan",
+                  disabled: busy,
+                  onPress: () => post.mutate({ path: `/plans/${encodeURIComponent(plan.id)}/archive`, body: {} }),
+                },
+                ...(hideOpenPlan ? [] : [{ label: "Open plan", onPress: () => openPlan(plan.id) }]),
               ]}
             />
           </>
         );
       }
-      case "quiet_batch": {
+      case "checkin_batch": {
         const allIds = it.plans.map((p) => p.plan.id);
-        const pickedIds = selectedQuietIds.length ? selectedQuietIds.filter((id) => allIds.includes(id)) : allIds;
+        const pickedIds = selectedCheckinIds.length ? selectedCheckinIds.filter((id) => allIds.includes(id)) : allIds;
         const activeIds = pickedIds.length ? pickedIds : allIds;
-        const toggleQuietPlan = (id: string) => {
-          setSelectedQuietIds((prev) => {
+        const toggleCheckinPlan = (id: string) => {
+          setSelectedCheckinIds((prev) => {
             const current = prev.length ? prev : allIds;
             if (current.includes(id)) return current.length > 1 ? current.filter((x) => x !== id) : current;
             return [...current, id];
           });
         };
-        const singleSelected = activeIds.length === 1 ? it.plans.find((p) => p.plan.id === activeIds[0])?.plan : undefined;
+        const activeEntries = it.plans.filter((p) => activeIds.includes(p.plan.id));
+        const hasMissed = activeEntries.some((p) => !!p.alert.missed);
+        const singleSelected = activeEntries.length === 1 ? activeEntries[0].plan : undefined;
         const reasons: DrawerOption[] = [
           ...MISS_REASONS.map((r) => ({
             label: r.label,
             emoji: r.emoji,
-            onPress: () => void talkAbout(activeIds[0], r.id, false, activeIds),
+            onPress: () => void talkAbout(activeIds[0], r.id, hasMissed, activeIds),
           })),
-          { label: "Something else", emoji: "💬", onPress: () => void talkAbout(activeIds[0], "other", false, activeIds) },
+          { label: "Something else", emoji: "💬", onPress: () => void talkAbout(activeIds[0], "other", hasMissed, activeIds) },
         ];
         return (
           <>
-            <DrawerHeader emoji="⏳" title={it.title} subtitle={quietBatchFact(it.plans)} />
+            <DrawerHeader
+              icon={it.hasOffTrack ? <CircleX size={38} color="#ef4444" /> : <Clock size={38} color="#f59e0b" />}
+              title={it.title}
+              subtitle={checkinBatchFact(it.plans)}
+            />
             <DrawerOptions
               label="Applies to"
               options={it.plans.map((entry) => {
                 const checked = activeIds.includes(entry.plan.id);
+                const isOffTrack = entry.alert.status === "off_track";
                 return {
-                  testID: `coach-quiet-plan-${entry.plan.id}`,
+                  testID: `coach-checkin-plan-${entry.plan.id}`,
                   emoji: entry.plan.emoji ?? entry.plan.activities[0]?.emoji ?? "📋",
                   label: entry.plan.goal,
                   trailing: (
                     <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-                      <Text style={{ color: c.muted, fontSize: 13 }}>{entry.quietDays}d</Text>
+                      <Text style={{ color: isOffTrack ? "#ef4444" : c.muted, fontSize: 12, fontWeight: isOffTrack ? "600" : "400" }}>
+                        {checkinPlanTag(entry.alert)}
+                      </Text>
                       <View
                         style={{
                           width: 22,
@@ -330,7 +313,7 @@ export function CoachItemDrawer({ item, onClose, onCheckIn, hideOpenPlan }: Coac
                       </View>
                     </View>
                   ),
-                  onPress: () => toggleQuietPlan(entry.plan.id),
+                  onPress: () => toggleCheckinPlan(entry.plan.id),
                 };
               })}
             />
@@ -360,7 +343,7 @@ export function CoachItemDrawer({ item, onClose, onCheckIn, hideOpenPlan }: Coac
             )}
             <DrawerOptions
               options={[
-                { label: `Talk to ${coach.name}`, onPress: () => void talkAbout(activeIds[0], "talk", false, activeIds) },
+                { label: `Talk to ${coach.name}`, onPress: () => void talkAbout(activeIds[0], "talk", hasMissed, activeIds) },
                 ...(singleSelected && !hideOpenPlan
                   ? [{ label: "Open plan", onPress: () => openPlan(singleSelected.id) }]
                   : []),

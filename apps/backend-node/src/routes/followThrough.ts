@@ -193,17 +193,16 @@ router.delete("/plans/:planId/quiet", handle(async (req, res) => {
   await endQuiet(req.user!.id, planIds);
   res.json({ ok: true });
 }));
-// "Keep going this week" on a week-1 zero-activity pause ask: quiets the ask until Saturday without excusing a second zero week.
+// "Keep going this week" on a missed-week check-in: marks last week's miss as addressed without silencing this week's accountability.
 router.post("/plans/:planId/keep-going", handle(async (req, res) => {
   const planId = String(req.params.planId);
   const now = new Date();
   await changeState(req.user!.id, async (state) => {
     const timezone = req.user?.timezone || state.supports[planId]?.timezone || "UTC";
-    const weekEndKey = addDaysToDateKey(getPlanWeekStartKey(now, timezone), 6);
-    state.monitoring ??= monitoringState();
-    state.monitoring.quiet = {
-      ...(state.monitoring.quiet ?? {}),
-      [planId]: { until: weekEndKey, why: "answered", at: now.toISOString() },
+    const prevWeekStartKey = addDaysToDateKey(getPlanWeekStartKey(now, timezone), -7);
+    state.missedWeeks = {
+      ...(state.missedWeeks ?? {}),
+      [planId]: { week: prevWeekStartKey, reason: "other", days: [], answeredAt: now.toISOString() },
     };
   });
   res.json({ ok: true });

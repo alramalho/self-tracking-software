@@ -53,6 +53,25 @@ export interface TalkPlanContext {
   activities: string[];
   lastLog: string | null;
   quietDays: number | null;
+  /** Live current-week standing as of this exact moment (includes logs made moments ago). */
+  thisWeek?: {
+    status: "on_track" | "at_risk" | "off_track" | "completed";
+    doneDays: number;
+    target: number;
+    needed: number;
+    openDays: number;
+    daysLeft: number;
+    loggedToday: boolean;
+  };
+  /** Last finished week's miss, if any, and whether it is still unaddressed with the coach. */
+  missedLastWeek?: {
+    done?: number;
+    target?: number;
+    inARow: number;
+    streakBefore: number;
+    streakAfter: number;
+    unaddressed: boolean;
+  } | null;
 }
 
 /** Everything the coach knows when it writes a turn. */

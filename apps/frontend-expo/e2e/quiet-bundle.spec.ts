@@ -2,27 +2,46 @@ import { test, expect } from "@playwright/test";
 
 const API = `http://127.0.0.1:${process.env.E2E_API_PORT || "4317"}`;
 const headers = { Authorization: "Bearer local-e2e-token" };
-const quietBatchRow = /^3 plans have gone quiet\./;
+const checkinBatchRow = /^(1 off track · 2 missed|3 plans missed last week)\./;
 
 for (const theme of ["DARK", "LIGHT"] as const) {
-  test(`bundled quiet plans: sickness assessment, private default vs public note in ${theme}`, async ({ page, request }) => {
+  test(`bundled check-in plans: off-track + missed last week, voice drawer dismiss, sickness pause in ${theme}`, async ({ page, request }) => {
     await request.post(`${API}/__reset`);
     await request.patch(`${API}/users/user`, { headers, data: { themeMode: theme } });
     await request.post(`${API}/__quiet-bundle`, { headers, data: {} });
     const errors: string[] = [];
     page.on("pageerror", (e) => errors.push(e.message));
 
+    // Check Plan page banner on Conversational Chinese shows BOTH last week + this week!
+    await page.goto("/plans?selectedPlan=chinese");
+    const banner = page.getByTestId("plan-coach-banner-off_track");
+    await expect(banner).toBeVisible();
+    await expect(banner).toContainText("Off track again");
+    await expect(banner).toContainText("0 last week");
+    await page.waitForTimeout(350);
+    await page.screenshot({ path: `test-results/plan-off-track-banner-${theme}.png` });
+
     await page.goto("/coach");
-    await expect(page.getByRole("button", { name: quietBatchRow })).toBeVisible();
+    await expect(page.getByRole("button", { name: checkinBatchRow })).toBeVisible();
     await page.waitForTimeout(400);
     await page.screenshot({ path: `test-results/coach-quiet-bundle-${theme}.png` });
 
-    // Open the bundled drawer: all 3 plans are pre-checked.
-    await page.getByRole("button", { name: quietBatchRow }).click();
+    // Open the bundled drawer: all 3 plans are pre-checked, Chinese sorted first with "Off track again".
+    await page.getByRole("button", { name: checkinBatchRow }).click();
     await expect(page.getByText("Applies to", { exact: true })).toBeVisible();
-    await expect(page.getByTestId("coach-quiet-plan-gym")).toBeVisible();
-    await expect(page.getByTestId("coach-quiet-plan-meditate")).toBeVisible();
-    await expect(page.getByTestId("coach-quiet-plan-chinese")).toBeVisible();
+    await expect(page.getByTestId("coach-checkin-plan-chinese")).toBeVisible();
+    await expect(page.getByTestId("coach-checkin-plan-chinese")).toContainText("Off track again");
+    await expect(page.getByTestId("coach-checkin-plan-gym")).toBeVisible();
+    await expect(page.getByTestId("coach-checkin-plan-meditate")).toBeVisible();
+
+    // Regression: tapping "Yes, log it" opens VoiceLogDrawer and closing it actually dismisses it!
+    await page.getByTestId("coach-item-log").click();
+    await expect(page.getByTestId("voice-log-drawer")).toBeVisible();
+    await page.getByRole("button", { name: "Close", exact: true }).click();
+    await expect(page.getByTestId("voice-log-drawer")).toHaveCount(0);
+
+    // Reopen bundled drawer -> Not lately -> Sick or injured.
+    await page.getByRole("button", { name: checkinBatchRow }).click();
     await page.getByTestId("coach-item-not-lately").click();
     await expect(page.getByRole("button", { name: "Sick or injured", exact: true })).toBeVisible();
     await page.waitForTimeout(300);
@@ -61,12 +80,12 @@ for (const theme of ["DARK", "LIGHT"] as const) {
     expect(pauses).toHaveLength(1);
     expect(pauses[0].body).toMatchObject({
       visibility: "PRIVATE",
-      planIds: ["gym", "meditate", "chinese"],
+      planIds: ["chinese", "gym", "meditate"],
     });
 
     await page.getByRole("button", { name: "Continue", exact: true }).click();
     await expect(page.getByTestId("coach-messages")).toBeVisible();
-    await expect(page.getByRole("button", { name: quietBatchRow })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: checkinBatchRow })).toHaveCount(0);
     expect(errors).toEqual([]);
   });
 }
@@ -75,7 +94,7 @@ test("weak excuse on prolonged silence gets called out instead of a pause", asyn
   await request.post(`${API}/__reset`);
   await request.post(`${API}/__quiet-bundle`, { headers, data: {} });
   await page.goto("/coach");
-  await page.getByRole("button", { name: quietBatchRow }).click();
+  await page.getByRole("button", { name: checkinBatchRow }).click();
   await page.getByTestId("coach-item-not-lately").click();
   await page.getByRole("button", { name: "Sick or injured", exact: true }).click();
   await expect(page.getByTestId("talk-say")).toHaveText("Sorry you've been unwell.");

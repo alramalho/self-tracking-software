@@ -10,6 +10,8 @@ import { changeState } from "../../follow-through/store";
 import { FollowThroughInputError } from "../../follow-through/errors";
 import { monitoringState } from "../monitoring/model";
 import type { FollowThroughState, MissReasonId, PlanQuiet } from "@tsw/prisma/follow-through";
+import { isMissedWeekAddressed } from "@tsw/prisma/follow-through/coach-inbox";
+import { planWeekStatus } from "@tsw/prisma/follow-through/pace";
 import { checkInTimes, resolveCheckTime, zoned } from "./commitment";
 import { logFromWords } from "./logFromWords";
 import { talkPrompt } from "./prompt";
@@ -139,7 +141,19 @@ async function talkContext(userId: string, requestedPlanIds: string[]): Promise<
     prisma.user.findUniqueOrThrow({ where: { id: userId }, select: { timezone: true, coachPersonality: true } }),
     prisma.plan.findMany({
       where: { id: { in: requestedPlanIds }, userId, deletedAt: null },
-      select: { id: true, goal: true, emoji: true, timesPerWeek: true, createdAt: true, activities: { select: { id: true, title: true } } },
+      select: {
+        id: true,
+        goal: true,
+        emoji: true,
+        outlineType: true,
+        timesPerWeek: true,
+        createdAt: true,
+        finishingDate: true,
+        isPaused: true,
+        pauseHistory: true,
+        activities: { select: { id: true, title: true } },
+        sessions: { select: { date: true } },
+      },
     }),
     prisma.coachingState.findUnique({ where: { userId }, select: { data: true } }),
   ]);
@@ -147,22 +161,46 @@ async function talkContext(userId: string, requestedPlanIds: string[]): Promise<
   const ordered = requestedPlanIds.map((id) => byId.get(id)).filter((p): p is NonNullable<typeof p> => !!p);
   const primary = ordered[0];
   if (!primary) throw new FollowThroughInputError("Plan not found");
-  const support = (row?.data as FollowThroughState | undefined)?.supports?.[primary.id];
+  const followThroughState = row?.data as FollowThroughState | undefined;
+  const support = followThroughState?.supports?.[primary.id];
   const timezone = support?.timezone || user.timezone || "Europe/Berlin";
   const clock = { timezone, morning: support?.preferences.dayReminderTime ?? "09:00" };
   const coach = getCoachPersonalityConfig(user.coachPersonality);
   const now = new Date();
   const today = formatInTimeZone(now, timezone, "yyyy-MM-dd");
+  const twoWeeksAgo = new Date(now.getTime() - 14 * 86_400_000);
+  const { plansService } = await import("../../plansService");
   const plans: TalkPlanContext[] = await Promise.all(
     ordered.map(async (p) => {
-      const last = await prisma.activityEntry.findFirst({
-        where: { userId, deletedAt: null, activityId: { in: p.activities.map((a) => a.id) } },
-        orderBy: { datetime: "desc" },
-        select: { datetime: true },
-      });
+      const activityIds = p.activities.map((a) => a.id);
+      const [last, recentEntries, achievement] = await Promise.all([
+        prisma.activityEntry.findFirst({
+          where: { userId, deletedAt: null, activityId: { in: activityIds } },
+          orderBy: { datetime: "desc" },
+          select: { datetime: true },
+        }),
+        prisma.activityEntry.findMany({
+          where: { userId, deletedAt: null, activityId: { in: activityIds }, datetime: { gte: twoWeeksAgo } },
+          select: { activityId: true, datetime: true, deletedAt: true },
+        }),
+        plansService.calculatePlanAchievement(p.id).catch(() => null),
+      ]);
       const lastLog = last ? formatInTimeZone(last.datetime, timezone, "yyyy-MM-dd") : null;
       const since = lastLog ?? formatInTimeZone(p.createdAt, timezone, "yyyy-MM-dd");
       const quietDays = Math.max(0, differenceInCalendarDays(parseISO(today), parseISO(since)));
+      const planTz = followThroughState?.supports?.[p.id]?.timezone || timezone;
+      const week = planWeekStatus({ plan: p, entries: recentEntries, now, timezone: planTz });
+      const rawMissed = achievement?.missedLastWeek ?? null;
+      const missedLastWeek = rawMissed
+        ? {
+            done: rawMissed.done,
+            target: rawMissed.target,
+            inARow: rawMissed.inARow,
+            streakBefore: rawMissed.streakBefore,
+            streakAfter: rawMissed.streakAfter,
+            unaddressed: !isMissedWeekAddressed(followThroughState, p.id, now, planTz),
+          }
+        : null;
       return {
         id: p.id,
         goal: p.goal,
@@ -171,6 +209,16 @@ async function talkContext(userId: string, requestedPlanIds: string[]): Promise<
         activities: p.activities.map((a) => a.title),
         lastLog,
         quietDays,
+        thisWeek: {
+          status: week.status,
+          doneDays: week.doneDays,
+          target: week.target,
+          needed: week.needed,
+          openDays: week.openDays,
+          daysLeft: week.daysLeft,
+          loggedToday: week.loggedToday,
+        },
+        missedLastWeek,
       };
     }),
   );

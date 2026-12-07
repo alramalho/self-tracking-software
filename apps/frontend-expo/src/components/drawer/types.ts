@@ -10,6 +10,7 @@ export interface DrawerProps {
 
 export interface DrawerHeaderProps {
   emoji?: string | null;
+  icon?: ReactNode;
   title: string;
   /** One short line at most. */
   subtitle?: string | null;

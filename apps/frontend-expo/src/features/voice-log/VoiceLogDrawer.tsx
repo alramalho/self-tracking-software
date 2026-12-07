@@ -598,7 +598,9 @@ export function VoiceLogDrawer({
       }
       if (catchUp && catchUpPlan) {
         const saved = logged.map(({ activityId, date }) => ({ activityId, date }));
-        void markCaughtUp(catchUp.planId, catchUp.planIds).catch(() => {});
+        void markCaughtUp(catchUp.planId, catchUp.planIds)
+          .then(() => client.invalidateQueries({ queryKey: ["follow-through"] }))
+          .catch(() => {});
         setStanding(weekStanding(catchUpPlan, earlier, saved));
         // A learning plan: the coach reads what they covered, and suggests a change only when it's needed.
         if (saved.length && isLearningPlan(catchUpPlan)) {

@@ -161,6 +161,7 @@ export const ActivitiesProvider: React.FC<{ children: React.ReactNode }> = ({
       queryClient.invalidateQueries({ queryKey: ["notifications"] });
       queryClient.invalidateQueries({ queryKey: ["metrics"] });
       queryClient.invalidateQueries({ queryKey: ["plan-group-progress"] });
+      queryClient.invalidateQueries({ queryKey: ["follow-through"] });
 
       // Refresh plan progress in the background. Awaiting this kept the
       // log-activity mutation pending after the activity POST had succeeded,

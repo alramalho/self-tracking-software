@@ -18,10 +18,10 @@ export function ActionDrawer({ open, label, onClose, children }: ActionDrawerPro
   );
 }
 
-export function DrawerHeader({ emoji, title, subtitle }: DrawerHeaderProps) {
+export function DrawerHeader({ emoji, icon, title, subtitle }: DrawerHeaderProps) {
   return (
     <div className="flex flex-col items-center gap-1.5 px-8 pt-2 text-center">
-      {emoji && <span className="text-4xl leading-none">{emoji}</span>}
+      {icon ?? (emoji && <span className="text-4xl leading-none">{emoji}</span>)}
       <h2 className="text-xl font-bold text-balance">{title}</h2>
       {subtitle && <p className="text-sm text-muted-foreground">{subtitle}</p>}
     </div>

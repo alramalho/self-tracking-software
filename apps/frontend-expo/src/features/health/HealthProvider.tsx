@@ -317,6 +317,7 @@ export function HealthProvider({ children }: ChildrenProps) {
               client.invalidateQueries({ queryKey: ["activity-entries"] }),
               client.invalidateQueries({ queryKey: ["timeline"] }),
               client.invalidateQueries({ queryKey: ["plans"] }),
+              client.invalidateQueries({ queryKey: ["follow-through"] }),
             ]
           : []),
       ]);

@@ -78,10 +78,15 @@ export function followThroughFixture(
     }
     return { ok: true };
   }
-  // Three quiet plans matching the Coach tab screenshot: gym (4d), meditate (4d), Chinese (3d).
+  // Three plans needing a check-in matching the screenshots: Chinese (off track this week + missed last week),
+  // gym (missed last week), meditate (missed last week).
   if (path === "/__quiet-bundle") {
     followThroughFixture("/__follow-through", "POST", {}, state);
     const day = 86400000;
+    const today = new Date();
+    const weekStart = new Date(today);
+    weekStart.setDate(today.getDate() - today.getDay());
+    weekStart.setHours(0, 0, 0, 0);
     const ago = (n: number) => new Date(Date.now() - n * day).toISOString();
     const activity = (id: string, title: string, emoji: string, measure: string) => ({
       id,
@@ -95,7 +100,7 @@ export function followThroughFixture(
     const meditate = activity("meditate", "Meditate", "🧘", "minutes");
     const chinese = activity("chinese", "Chinese", "🇨🇳", "minutes");
     state.activities = [gym, meditate, chinese];
-    const makePlan = (id: string, goal: string, emoji: string, act: any, order: number) => ({
+    const makePlan = (id: string, goal: string, emoji: string, act: any, order: number, timesPerWeek: number) => ({
       ...state.plans[0],
       id,
       goal,
@@ -104,18 +109,27 @@ export function followThroughFixture(
       sessions: [],
       milestones: [],
       outlineType: "TIMES_PER_WEEK",
-      timesPerWeek: 1,
+      timesPerWeek,
       visibility: "PUBLIC",
       createdAt: ago(30),
       sortOrder: order,
       pauseHistory: [],
       isPaused: false,
-      progress: { weeks: [] },
+      progress: {
+        weeks: [{ startDate: weekStart.toISOString(), plannedActivities: timesPerWeek, completedActivities: [], isCompleted: false }],
+        achievement: {
+          streak: 0,
+          completedWeeks: 1,
+          incompleteWeeks: 1,
+          totalWeeks: 2,
+          missedLastWeek: { streakBefore: 1, streakAfter: 0, inARow: 1, done: 0, target: timesPerWeek },
+        },
+      },
     });
     state.plans = [
-      makePlan("gym", "train 4 times a week", "💪", gym, 0),
-      makePlan("meditate", "Meditate 4x weekly", "🧘", meditate, 1),
-      makePlan("chinese", "Conversational Chinese", "🇨🇳", chinese, 2),
+      makePlan("gym", "train 4 times a week", "💪", gym, 0, 4),
+      makePlan("meditate", "Meditate 4x weekly", "🧘", meditate, 1, 4),
+      makePlan("chinese", "Conversational Chinese", "🇨🇳", chinese, 2, 7),
     ];
     const entry = (id: string, activityId: string, daysAgo: number, quantity: number) => ({
       id,
@@ -128,9 +142,9 @@ export function followThroughFixture(
       reactions: [],
     });
     state.entries = [
-      entry("q-gym", "gym", 4, 1),
-      entry("q-med", "meditate", 4, 15),
-      entry("q-zh", "chinese", 3, 20),
+      entry("q-gym", "gym", 10, 1),
+      entry("q-med", "meditate", 10, 15),
+      entry("q-zh", "chinese", 9, 20),
     ];
     const base = Object.values(support.supports)[0] as any;
     const coached = (planId: string) => ({
@@ -150,11 +164,7 @@ export function followThroughFixture(
       reviewed: {},
       consideredEntries: {},
       pausedPlanIds: [],
-      requests: [
-        { id: "nudge:gym", planIds: ["gym"], kind: "nudge", createdAt: ago(0.2), requiresReply: true },
-        { id: "nudge:meditate", planIds: ["meditate"], kind: "nudge", createdAt: ago(0.2), requiresReply: true },
-        { id: "nudge:chinese", planIds: ["chinese"], kind: "nudge", createdAt: ago(0.2), requiresReply: true },
-      ],
+      requests: [],
     };
     state.messages = [];
     return { ok: true };

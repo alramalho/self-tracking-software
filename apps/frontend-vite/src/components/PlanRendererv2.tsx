@@ -2,11 +2,12 @@ import { useState } from "react";
 import { format, isSameWeek } from "date-fns";
 import { ChevronRight, CircleX, Medal, Rocket, Settings2, Sprout, TriangleAlert } from "lucide-react";
 import { planWeekStatus } from "@tsw/prisma/follow-through/pace";
-import { alertItem, planBannerAlert } from "@tsw/prisma/follow-through/coach-inbox";
+import { alertItem, planAlert, planBannerCopy } from "@tsw/prisma/follow-through/coach-inbox";
 import { useActivities } from "@/contexts/activities/useActivities";
 import { useCurrentUser } from "@/contexts/users";
 import { coachFace } from "./coach/face";
 import { CoachItemDrawer } from "./coach/CoachItemDrawer";
+import { useFollowThrough } from "./coach/useCoaching";
 import type { CoachItem } from "./coach/types";
 import PlanActivityEntriesRenderer from "./PlanActivityEntriesRenderer";
 import { CirclePlanSection } from "./circles/CirclePlanSection";
@@ -95,11 +96,13 @@ const pausedLabel = (history?: { until?: string }[] | null) => {
 export function PlanRendererv2({ selectedPlan }: PlanRendererv2Props) {
   const { activities, activityEntries } = useActivities();
   const { currentUser } = useCurrentUser();
+  const followThrough = useFollowThrough();
   const [settings, setSettings] = useState(false);
   const [coachOpen, setCoachOpen] = useState(false);
   const plan = selectedPlan;
   const face = coachFace(currentUser?.coachPersonality);
-  const bannerAlert = planBannerAlert({ plan, entries: activityEntries ?? [] });
+  const bannerAlert = planAlert({ plan, entries: activityEntries ?? [], state: followThrough.data?.state });
+  const bannerCopy = bannerAlert ? planBannerCopy(bannerAlert) : null;
   const lifestyle = plan.progress?.lifestyleAchievement?.isAchieved;
   const habit = plan.progress?.habitAchievement?.isAchieved;
   const cadence = [
@@ -152,7 +155,7 @@ export function PlanRendererv2({ selectedPlan }: PlanRendererv2Props) {
         </button>
       </div>
 
-      {bannerAlert && (
+      {bannerAlert && bannerCopy && (
         <button
           type="button"
           data-testid={`plan-coach-banner-${bannerAlert.status}`}
@@ -161,14 +164,8 @@ export function PlanRendererv2({ selectedPlan }: PlanRendererv2Props) {
         >
           <img src={face} alt="" className="h-7 w-7 shrink-0" />
           <span className="min-w-0 flex-1">
-            <span className="block truncate text-sm font-semibold text-foreground">
-              {bannerAlert.status === "at_risk"
-                ? `Cutting it close · ${bannerAlert.needed} left, ${bannerAlert.daysLeft}d to go`
-                : `This week didn't work out · ${bannerAlert.doneDays ?? 0} of ${bannerAlert.target ?? 0}`}
-            </span>
-            <span className="block truncate text-xs text-muted-foreground">
-              {bannerAlert.status === "at_risk" ? "Tap to log, adjust, or pause" : "Tap to adjust target or pause"}
-            </span>
+            <span className="block truncate text-sm font-semibold text-foreground">{bannerCopy.title}</span>
+            <span className="block truncate text-xs text-muted-foreground">{bannerCopy.subtitle}</span>
           </span>
           <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" />
         </button>
