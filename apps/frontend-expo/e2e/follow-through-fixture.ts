@@ -431,6 +431,50 @@ export function followThroughFixture(
     if (support.monitoring?.quiet) delete support.monitoring.quiet[quietPlan[1]];
     return { ok: true };
   }
+  const deleteUnavailable = path.match(/^\/follow-through\/unavailable-days\/([^/]+)$/);
+  if (deleteUnavailable && method === "DELETE") {
+    const id = decodeURIComponent(deleteUnavailable[1]);
+    support.unavailableDays = (support.unavailableDays ?? []).filter((b) => b.id !== id);
+    return { ok: true };
+  }
+  if (path === "/follow-through/unavailable-days" && method === "POST") {
+    const block = {
+      id: body.id ?? `block-${Date.now()}`,
+      from: body.from,
+      until: body.until,
+      label: body.label ?? "Unavailable",
+      planIds: body.planIds ?? "all",
+      source: body.source ?? "manual",
+      createdAt: new Date().toISOString(),
+    };
+    support.unavailableDays = [...(support.unavailableDays ?? []), block];
+    if (body.reprocessing) {
+      support.monitoring = {
+        ...(support.monitoring ?? {
+          requests: [],
+          reviewed: {},
+          consideredEntries: {},
+          pausedPlanIds: [],
+        }),
+        reprocessing: body.reprocessing,
+      };
+    }
+    return { block };
+  }
+  if (path === "/__voice-schedule") {
+    followThroughFixture("/__follow-through", "POST", {}, state);
+    support.unavailableDays = body.unavailableDays ?? [];
+    support.monitoring = {
+      ...(support.monitoring ?? {
+        requests: [],
+        reviewed: {},
+        consideredEntries: {},
+        pausedPlanIds: [],
+      }),
+      reprocessing: body.reprocessing ?? null,
+    };
+    return { ok: true };
+  }
   const planMessages = path.match(/^\/plans\/([^/]+)\/coach-action-messages$/);
   if (planMessages) return { messages: state.messages.filter((m: any) => m.planProposals?.some((p: any) => p.planId === planMessages[1] && !p.status)) };
   const decision = path.match(/^\/ai\/messages\/([^/]+)\/(accept|reject)-proposal$/);

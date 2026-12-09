@@ -1,6 +1,6 @@
 // The homepage's top: this week and next across every plan, and the one coach note worth showing.
 // Shared by the iPhone app and the web app so both show the same days and the same note.
-import { addDaysToDateKey, dateKeyToUTCDate, getPlanWeekDateKey } from "../plan-week";
+import { addDaysToDateKey, dateKeyToUTCDate, getPlanWeekDateKey, isDayUnavailableForPlan } from "../plan-week";
 import { HABIT_WEEKS, LIFESTYLE_WEEKS } from "../follow-through/streak";
 import { weekPlanStatus } from "../follow-through/pace";
 import type { HomeDay, HomeDayItem, HomeDaysInput, HomeProgressInput, HomeProgressRow, HomeProgressStreak, HomeTileRows } from "./types";
@@ -41,9 +41,17 @@ export function homeDays({ projection, plans, entries, practice = [] }: HomeDays
     };
   };
 
+  const blockedByKey = new Map(
+    (projection.blockedDays ?? []).map((day) => [
+      day.dateKey,
+      { label: day.label, allPlans: day.allPlans, blocks: day.blocks },
+    ]),
+  );
+
   return [0, 1].map((week) =>
     Array.from({ length: 7 }, (_, index) => {
       const key = addDaysToDateKey(projection.weekStartKey, week * 7 + index);
+      const blocked = blockedByKey.get(key);
       const items: HomeDayItem[] = [];
       const add = (item: HomeDayItem) => {
         if (!items.some((existing) => existing.id === item.id)) items.push(item);
@@ -52,6 +60,7 @@ export function homeDays({ projection, plans, entries, practice = [] }: HomeDays
         add(
           itemFor(session.planId, session.activityId, key, loggedOn(session.activityId, key) ? "done" : "scheduled", {
             quantity: session.quantity,
+            ...(session.conflictLabel ? { conflictLabel: session.conflictLabel } : {}),
           }),
         );
       for (const cell of projection.flexibleCells.filter((c) => c.dateKey === key)) {
@@ -98,6 +107,7 @@ export function homeDays({ projection, plans, entries, practice = [] }: HomeDays
         isToday: key === projection.todayKey,
         isPast: key < projection.todayKey,
         items,
+        ...(blocked ? { blocked } : {}),
       };
     }),
   );
@@ -146,7 +156,7 @@ export function streakProgress(progress: HomeProgressStreak | null | undefined):
 }
 
 /** Every plan with sessions this week, in plan order: the same counts the day tiles show, plus its streak. */
-export function homeProgress({ projection, plans, entries }: HomeProgressInput): HomeProgressRow[] {
+export function homeProgress({ projection, plans, entries, unavailableDays }: HomeProgressInput): HomeProgressRow[] {
   const weekEndKey = addDaysToDateKey(projection.weekStartKey, 7);
   const weekLastKey = addDaysToDateKey(projection.weekStartKey, 6);
   const thisWeek = (key: string) => key >= projection.weekStartKey && key < weekEndKey;
@@ -172,7 +182,16 @@ export function homeProgress({ projection, plans, entries }: HomeProgressInput):
     const done = loggedKeys.size;
     if (!target) return [];
     const loggedToday = loggedKeys.has(projection.todayKey);
-    const openDays = summary?.openDays ?? Math.max(0, daysLeftFromToday - (loggedToday ? 1 : 0));
+    let fallbackOpenDays = 0;
+    if (!summary) {
+      for (let i = 0; i < daysLeftFromToday; i += 1) {
+        const key = addDaysToDateKey(projection.todayKey, i);
+        if (loggedKeys.has(key)) continue;
+        if (isDayUnavailableForPlan(key, plan.id, unavailableDays)) continue;
+        fallbackOpenDays += 1;
+      }
+    }
+    const openDays = summary?.openDays ?? fallbackOpenDays;
     const createdDateKey = plan.createdAt ? getPlanWeekDateKey(plan.createdAt) : null;
     const status = weekPlanStatus({
       target,

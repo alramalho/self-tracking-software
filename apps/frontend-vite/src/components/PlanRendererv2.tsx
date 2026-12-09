@@ -19,6 +19,7 @@ import type { PlanProgressStripProps, PlanRendererv2Props } from "./plans/types"
 /** This week's days, then habit or lifestyle steps. */
 const PlanProgressStrip = ({ plan }: PlanProgressStripProps) => {
   const { activityEntries } = useActivities();
+  const followThrough = useFollowThrough();
   const currentWeek = plan.progress?.weeks?.find((week) => isSameWeek(new Date(week.startDate), new Date()));
   if (!currentWeek || !plan.progress?.achievement) return null;
   const totalPlanned =
@@ -32,6 +33,7 @@ const PlanProgressStrip = ({ plan }: PlanProgressStripProps) => {
   ).size;
   const weekStatus = planWeekStatus({
     plan: {
+      id: plan.id,
       outlineType: plan.outlineType,
       timesPerWeek: totalPlanned || plan.timesPerWeek,
       createdAt: plan.createdAt,
@@ -42,6 +44,7 @@ const PlanProgressStrip = ({ plan }: PlanProgressStripProps) => {
       sessions: plan.sessions,
     },
     entries: activityEntries ?? [],
+    unavailableDays: followThrough.data?.state.unavailableDays,
   }).status;
   const weekGoalIcon =
     weekStatus === "off_track" ? (

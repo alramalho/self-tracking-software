@@ -60,3 +60,7 @@ export interface CoachSettingsProps {
   visible: boolean;
   onClose: () => void;
 }
+
+export interface CoachReprocessingBannerProps {
+  reason: string;
+}

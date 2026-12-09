@@ -60,10 +60,32 @@ export function score(c: BenchCase, x: VoiceLogExtraction) {
     const got = x.activities.find((g) => g.activityId === d.id);
     if (got && !d.pattern.test(got.description ?? "")) problems.push(`${d.id} description lost details: ${JSON.stringify(got.description ?? null)}`);
   }
+  const expectedConstraints = c.expect.scheduleConstraints ?? [];
+  const gotConstraints = [...(x.scheduleConstraints ?? [])];
+  for (const e of expectedConstraints) {
+    const idx = gotConstraints.findIndex((g) => g.fromDate === e.fromDate && g.toDate === e.toDate);
+    if (idx < 0) {
+      problems.push(`missing scheduleConstraint ${e.fromDate}..${e.toDate}`);
+      continue;
+    }
+    const got = gotConstraints.splice(idx, 1)[0];
+    if (got.scope !== e.scope) problems.push(`constraint scope ${got.scope} ≠ ${e.scope}`);
+    if (e.planIds) {
+      const want = [...e.planIds].sort().join(",");
+      const have = [...got.planIds].sort().join(",");
+      if (have !== want) problems.push(`constraint planIds [${have}] ≠ [${want}]`);
+    }
+    if (e.labelPattern && !e.labelPattern.test(got.label)) {
+      problems.push(`constraint label ${JSON.stringify(got.label)} !~ ${e.labelPattern}`);
+    }
+  }
+  for (const extra of gotConstraints) {
+    problems.push(`unexpected scheduleConstraint ${extra.fromDate}..${extra.toDate} (${extra.label})`);
+  }
   return problems;
 }
 
-const hash = (c: BenchCase) => crypto.createHash("sha1").update(JSON.stringify([c.transcript, c.activities ?? null, c.metrics ?? null, c.refinement ?? null, c.expect, c.fillingOneLog ?? null])).digest("hex").slice(0, 10);
+const hash = (c: BenchCase) => crypto.createHash("sha1").update(JSON.stringify([c.transcript, c.activities ?? null, c.metrics ?? null, c.plans ?? null, c.refinement ?? null, c.expect, c.fillingOneLog ?? null])).digest("hex").slice(0, 10);
 
 async function runConfig(config: string, only: string[] | null) {
   const [promptName, model, effort = "low"] = config.split(":");
@@ -86,6 +108,7 @@ async function runConfig(config: string, only: string[] | null) {
             timezone: TIMEZONE,
             activities: c.activities ?? ownerActivities,
             metrics: c.metrics ?? ownerMetrics,
+            plans: c.plans,
             refinement: c.refinement,
             fillingOneLog: c.fillingOneLog,
             model,

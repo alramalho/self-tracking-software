@@ -46,13 +46,20 @@ import {
   activityPills,
   hasExtractedItems,
   metricPills,
+  scheduleConstraintDateLabel,
+  scheduleConstraintEmoji,
+  scheduleConstraintPills,
   shortDateLabel,
   summarizeUnresolvedItem,
 } from "./review-model";
 import { ExtractedItemRow, ReviewPill, UnresolvedItemRow } from "./ReviewCards";
 import { clearPendingVoiceLog, writePendingVoiceLog } from "./storage";
 import { useVoiceLogRecorder } from "./useVoiceLogRecorder";
-import { voiceLogActivityKey, voiceLogMetricKey } from "./types";
+import {
+  voiceLogActivityKey,
+  voiceLogMetricKey,
+  voiceLogScheduleConstraintKey,
+} from "./types";
 import type { ActivityEntry, Plan } from "@/core/types";
 import type {
   VoiceLogActivity,
@@ -244,6 +251,14 @@ export function VoiceLogDrawer({
   const [selectedMetricIDs, setSelectedMetricIDs] = useState<Set<string>>(
     () => new Set(initialDraft?.selectedMetricKeys ?? []),
   );
+  const [selectedConstraintIDs, setSelectedConstraintIDs] = useState<Set<string>>(
+    () =>
+      new Set(
+        initialDraft?.selectedConstraintKeys ??
+          (initialDraft?.preview.scheduleConstraints ?? []).map(voiceLogScheduleConstraintKey),
+      ),
+  );
+  const [scheduleSavedNote, setScheduleSavedNote] = useState<string>();
   const [selectedPlanId, setSelectedPlanId] = useState<string | null>(
     initialDraft?.selectedPlanId !== undefined
       ? initialDraft.selectedPlanId
@@ -300,6 +315,7 @@ export function VoiceLogDrawer({
       preview,
       selectedActivityKeys: [...selectedActivityIDs],
       selectedMetricKeys: [...selectedMetricIDs],
+      selectedConstraintKeys: [...selectedConstraintIDs],
       selectedPlanId,
       savedAt: new Date().toISOString(),
     };
@@ -316,6 +332,7 @@ export function VoiceLogDrawer({
     preview,
     selectedActivityIDs,
     selectedMetricIDs,
+    selectedConstraintIDs,
     selectedPlanId,
   ]);
 
@@ -333,6 +350,9 @@ export function VoiceLogDrawer({
                 ),
                 metrics: preview.metrics.filter((metric) =>
                   selectedMetricIDs.has(voiceLogMetricKey(metric)),
+                ),
+                scheduleConstraints: (preview.scheduleConstraints ?? []).filter((constraint) =>
+                  selectedConstraintIDs.has(voiceLogScheduleConstraintKey(constraint)),
                 ),
               },
             }
@@ -363,6 +383,9 @@ export function VoiceLogDrawer({
         setSelectedMetricIDs(
           new Set(enriched.metrics.map(voiceLogMetricKey)),
         );
+        setSelectedConstraintIDs(
+          new Set((enriched.scheduleConstraints ?? []).map(voiceLogScheduleConstraintKey)),
+        );
         setSelectedPlanId(enriched.planMatches?.[0]?.planId ?? null);
         setPhase("review");
       } catch (nextError) {
@@ -379,6 +402,7 @@ export function VoiceLogDrawer({
       entries.data,
       selectedActivityIDs,
       selectedMetricIDs,
+      selectedConstraintIDs,
       timezone,
     ],
   );
@@ -488,6 +512,15 @@ export function VoiceLogDrawer({
     });
   }
 
+  function toggleConstraint(id: string) {
+    setSelectedConstraintIDs((current) => {
+      const next = new Set(current);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
+
   async function startOver() {
     if (busy) return;
     const draftClientRequestId =
@@ -501,6 +534,8 @@ export function VoiceLogDrawer({
     recordingKindRef.current = "initial";
     setSelectedActivityIDs(new Set());
     setSelectedMetricIDs(new Set());
+    setSelectedConstraintIDs(new Set());
+    setScheduleSavedNote(undefined);
     setSelectedPlanId(null);
     setPhase("ready");
     try {
@@ -559,6 +594,9 @@ export function VoiceLogDrawer({
       const selectedPlanMatch = preview.planMatches?.find(
         (match) => match.planId === selectedPlanId,
       );
+      const selectedConstraints = (preview.scheduleConstraints ?? []).filter((constraint) =>
+        selectedConstraintIDs.has(voiceLogScheduleConstraintKey(constraint)),
+      );
       await commitVoiceLog({
         clientRequestId,
         transcript: preview.transcript,
@@ -572,10 +610,24 @@ export function VoiceLogDrawer({
           .filter((metric) => selectedMetricIDs.has(voiceLogMetricKey(metric)))
           .map(({ confidence: _confidence, title: _title, emoji: _emoji, ...metric }) => metric),
         note: preview.note,
+        scheduleConstraints: selectedConstraints.map(
+          ({ confidence: _confidence, plans: _plans, impactCount: _impactCount, ...constraint }) => constraint,
+        ),
         planContextPlanId: selectedPlanMatch?.planId ?? null,
         planContextActivityId: selectedPlanMatch?.activityId ?? null,
         planContextText: selectedPlanMatch?.contextText ?? null,
       });
+      if (selectedConstraints.length) {
+        const first = selectedConstraints[0];
+        const when = scheduleConstraintDateLabel(first.fromDate, first.toDate);
+        setScheduleSavedNote(
+          selectedConstraints.length === 1
+            ? `Got it — I blocked ${when} (${first.label}) and rebalanced your week.`
+            : `Got it — I updated ${selectedConstraints.length} unavailable stretches and rebalanced your week.`,
+        );
+      } else {
+        setScheduleSavedNote(undefined);
+      }
       // Refresh everything in the background: waiting for it held "Saving…" ~5 s after a 50 ms save (23 Nov 2026).
       void client.invalidateQueries();
       await clearPendingVoiceLog();
@@ -693,7 +745,7 @@ export function VoiceLogDrawer({
           >
             <Mic size={34} color="white" strokeWidth={2.2} />
           </RoundButton>
-          <Text style={{ color: c.muted, fontSize: 14 }}>Tap and tell {coachName} what you did</Text>
+          <Text style={{ color: c.muted, fontSize: 14 }}>Tell {coachName} what you did or what’s changing</Text>
           <Status error={error} />
         </View>
       )}
@@ -920,6 +972,33 @@ export function VoiceLogDrawer({
                     );
                   })}
                 </SelectionGroup>
+              )}
+
+              {!!preview.scheduleConstraints?.length && (
+                <View testID="voice-log-schedule-constraints" style={{ gap: 8 }}>
+                  <Text style={{ color: c.muted, fontSize: 13, fontWeight: "600" }}>
+                    Schedule adjustment
+                  </Text>
+                  <SelectionGroup>
+                    {preview.scheduleConstraints.map((constraint, index) => {
+                      const id = voiceLogScheduleConstraintKey(constraint);
+                      const selected = selectedConstraintIDs.has(id);
+                      return (
+                        <ExtractedItemRow
+                          key={id}
+                          emoji={scheduleConstraintEmoji(constraint.label)}
+                          title={`Unavailable · ${constraint.label}`}
+                          pills={scheduleConstraintPills(constraint)}
+                          note="Week rebalances around this day"
+                          label={`${selected ? "Remove" : "Include"} ${constraint.label}`}
+                          selected={selected}
+                          first={index === 0}
+                          onPress={() => toggleConstraint(id)}
+                        />
+                      );
+                    })}
+                  </SelectionGroup>
+                </View>
               )}
 
               {!!preview.alreadyLogged?.length && (
@@ -1245,6 +1324,13 @@ export function VoiceLogDrawer({
           onShareMore={lastSaved.length && !catchUp ? shareMore : undefined}
           onDone={onClose}
         >
+          {!!scheduleSavedNote && (
+            <View testID="voice-log-schedule-saved" style={{ alignSelf: "stretch" }}>
+              <CoachNote strategist={strategist} mood="smiling" size="small">
+                <Text style={{ color: c.text, fontSize: 15, lineHeight: 21 }}>{scheduleSavedNote}</Text>
+              </CoachNote>
+            </View>
+          )}
           {!!standing && (
             <View testID="voice-log-standing" style={{ alignSelf: "stretch" }}>
               <CoachNote strategist={strategist} mood="smiling" size="small">

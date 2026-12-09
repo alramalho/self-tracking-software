@@ -13,6 +13,7 @@ import { router, useLocalSearchParams } from "expo-router";
 import { planWeekStatus } from "@tsw/prisma/follow-through/pace";
 import { Copy, Screen, Status, useColors } from "@/components/ui";
 import { useCurrentUser, usePlans, useEntries } from "@/data/queries";
+import { useFollowThrough } from "@/features/follow-through/api";
 import { OfflineBanner } from "@/features/offline/OfflineBanner";
 import { PlanCard } from "./PlanCard";
 export default function PlansScreen() {
@@ -20,6 +21,7 @@ export default function PlansScreen() {
   const client = useQueryClient();
   const entries = useEntries();
   const user = useCurrentUser();
+  const unavailableDays = useFollowThrough().data?.state.unavailableDays;
   const { selectedPlan } = useLocalSearchParams<{ selectedPlan?: string }>();
   const [selected, setSelected] = useState<string | undefined>(selectedPlan);
   useEffect(() => {
@@ -97,7 +99,7 @@ export default function PlansScreen() {
               <PlanTile
                 key={p.id}
                 plan={p}
-                weekStatus={planWeekStatus({ plan: p, entries: entries.data ?? [] }).status}
+                weekStatus={planWeekStatus({ plan: p, entries: entries.data ?? [], unavailableDays }).status}
                 index={index}
                 count={visible.length}
                 columns={columns}

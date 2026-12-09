@@ -4,11 +4,12 @@ import { formatDistanceToNowStrict } from "date-fns";
 import { ChevronRight, CircleX, Clock, Loader2, TriangleAlert } from "lucide-react";
 import { CoachFireRow } from "@/components/coach/CoachFireRow";
 import { CoachItemDrawer } from "@/components/coach/CoachItemDrawer";
+import { CoachReprocessingBanner } from "@/components/coach/CoachReprocessingBanner";
 import { CoachSettings } from "@/components/coach/CoachSettings";
 import { useCoachInbox } from "@/components/coach/useCoachInbox";
-import { useCoachingSwitches } from "@/components/coach/useCoaching";
+import { useCoachingSwitches, useFollowThrough } from "@/components/coach/useCoaching";
 import { coachFace } from "@/components/coach/face";
-import { upcomingTitle } from "@tsw/prisma/follow-through/coach-inbox";
+import { isReprocessingActive, upcomingTitle } from "@tsw/prisma/follow-through/coach-inbox";
 import { planWeekStatus } from "@tsw/prisma/follow-through/pace";
 import type { CoachItem, CoachRowProps, SectionLabelProps, UpcomingRowProps } from "@/components/coach/types";
 import { MetricsLogPopover } from "@/components/MetricsLogPopover";
@@ -93,6 +94,7 @@ function CoachPage() {
   const { currentUser } = useCurrentUser();
   const { plans } = usePlans();
   const { activityEntries } = useActivities();
+  const followThrough = useFollowThrough();
   const inbox = useCoachInbox();
   const coaching = useCoachingSwitches();
   const coach = getCoachPersonalityConfig(currentUser?.coachPersonality);
@@ -100,11 +102,16 @@ function CoachPage() {
   const [open, setOpen] = useState<CoachItem>();
   const [checkIn, setCheckIn] = useState(false);
   const [settings, setSettings] = useState(false);
+  const unavailableDays = followThrough.data?.state.unavailableDays;
+  const reprocessing = followThrough.data?.state.monitoring?.reprocessing;
+  const isReprocessing = isReprocessingActive(reprocessing);
   const active = (plans ?? []).filter(
     (p) => !p.archivedAt && !p.deletedAt && (!p.finishingDate || new Date(p.finishingDate) >= new Date()),
   );
   const runningPlans = active.filter((p) => !p.isPaused);
-  const statuses = runningPlans.map((p) => planWeekStatus({ plan: p, entries: activityEntries ?? [] }).status);
+  const statuses = runningPlans.map((p) =>
+    planWeekStatus({ plan: p, entries: activityEntries ?? [], unavailableDays }).status,
+  );
   const hasWarnings =
     inbox.items.some((i) => i.kind === "alert" || i.kind === "checkin_batch" || i.kind === "at_risk_batch" || i.kind === "inactivity") ||
     statuses.some((s) => s === "at_risk" || s === "off_track");
@@ -149,6 +156,7 @@ function CoachPage() {
         </div>
       </div>
 
+      {isReprocessing && <CoachReprocessingBanner reason={reprocessing.reason} />}
       <SectionLabel>Recent</SectionLabel>
       <div className="rounded-[18px] border border-border bg-card px-4 py-1">
         <button

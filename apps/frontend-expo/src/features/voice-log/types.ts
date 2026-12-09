@@ -57,6 +57,18 @@ export interface VoiceLogUnresolved {
   reason: string;
 }
 
+export interface VoiceLogScheduleConstraint {
+  fromDate: string;
+  toDate: string;
+  label: string;
+  scope: "all_plans" | "plans";
+  planIds: string[];
+  confidence: number;
+  evidence: string;
+  plans?: { id: string; goal: string; emoji: string | null }[];
+  impactCount?: number;
+}
+
 export interface VoiceLogPlanMatch {
   planId: string;
   planGoal: string;
@@ -90,6 +102,7 @@ export interface VoiceLogPreview {
   metrics: VoiceLogMetric[];
   note: VoiceLogNote;
   unresolved: VoiceLogUnresolved[];
+  scheduleConstraints?: VoiceLogScheduleConstraint[];
   planMatches: VoiceLogPlanMatch[];
   alreadyLogged?: VoiceLogAlreadyLogged[];
   planSuggestions?: VoiceLogPlanSuggestion[];
@@ -99,6 +112,7 @@ export interface VoiceLogDraft {
   preview: VoiceLogPreview;
   selectedActivityKeys: string[];
   selectedMetricKeys: string[];
+  selectedConstraintKeys?: string[];
   selectedPlanId?: string | null;
   savedAt: string;
 }
@@ -109,6 +123,10 @@ export function voiceLogActivityKey(activity: VoiceLogActivity) {
 
 export function voiceLogMetricKey(metric: VoiceLogMetric) {
   return `${metric.metricId}-${metric.date}`;
+}
+
+export function voiceLogScheduleConstraintKey(constraint: VoiceLogScheduleConstraint) {
+  return `${constraint.fromDate}-${constraint.toDate}-${constraint.scope}-${constraint.planIds.join(",")}`;
 }
 
 export interface VoiceLogRefinementContext {
@@ -143,6 +161,15 @@ export interface VoiceLogCommitMetric {
   description?: string | null;
 }
 
+export interface VoiceLogCommitScheduleConstraint {
+  fromDate: string;
+  toDate: string;
+  label: string;
+  scope: "all_plans" | "plans";
+  planIds: string[];
+  evidence: string;
+}
+
 export interface VoiceLogCommitRequest {
   clientRequestId: string;
   transcript: string;
@@ -150,6 +177,7 @@ export interface VoiceLogCommitRequest {
   activities: VoiceLogCommitActivity[];
   metrics: VoiceLogCommitMetric[];
   note: VoiceLogNote;
+  scheduleConstraints?: VoiceLogCommitScheduleConstraint[];
   planContextPlanId?: string | null;
   planContextActivityId?: string | null;
   planContextText?: string | null;
@@ -161,6 +189,8 @@ export interface VoiceLogCommitResponse {
   activityEntryIds: string[];
   metricEntryIds: string[];
   noteId: string;
+  unavailableDaysAdded?: number;
+  coachReprocessing?: boolean;
 }
 
 export type VoiceLogRecordingKind = "initial" | "refinement";

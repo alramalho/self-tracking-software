@@ -61,12 +61,31 @@ export type PlanWeekCompletedCell = {
   emoji?: string | null;
 };
 
+export type PlanWeekUnavailableDay = {
+  id: string;
+  from: string;
+  until: string;
+  label: string;
+  planIds: "all" | string[];
+};
+
+export type PlanWeekBlockedDay = {
+  dateKey: string;
+  blocks: PlanWeekUnavailableDay[];
+  /** True when at least one block covers every plan on this day. */
+  allPlans: boolean;
+  /** Short combined label for the calendar tile and detail card. */
+  label: string;
+};
+
 export type PlanWeekScheduledSession = PlanWeekSession & {
   date: Date;
   dateKey: string;
   planId: string;
   planTitle: string;
   planEmoji?: string | null;
+  /** Present when a prescribed session falls on an unavailable day for this plan. */
+  conflictLabel?: string;
 };
 
 export type PlanWeekSummaryStatus =
@@ -99,6 +118,7 @@ export type PlanWeekProjection = {
   scheduledSessions: PlanWeekScheduledSession[];
   flexibleCells: PlanWeekFlexibleCell[];
   completedCells: PlanWeekCompletedCell[];
+  blockedDays: PlanWeekBlockedDay[];
   activities: PlanWeekActivity[];
   summaries: PlanWeekSummary[];
 };
@@ -109,4 +129,5 @@ export type PlanWeekProjectionInput = {
   now: Date;
   timezone?: string | null;
   weekCount?: number;
+  unavailableDays?: PlanWeekUnavailableDay[];
 };

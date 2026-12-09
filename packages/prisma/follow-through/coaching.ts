@@ -45,6 +45,30 @@ export interface CoachInactivityNotice {
   dismissedAt?: string;
 }
 
+/** A user-declared unavailable stretch (e.g. flying, travelling, sick) that removes those days from scheduling. */
+export interface UnavailableDayBlock {
+  id: string;
+  /** First unavailable local day, inclusive (yyyy-MM-dd). */
+  from: string;
+  /** Last unavailable local day, inclusive (yyyy-MM-dd). */
+  until: string;
+  /** Short 1–3 word label shown on the calendar and detail card (e.g. "Flying", "Sick"). */
+  label: string;
+  /** "all" blocks every plan on these days; a plan ID list blocks only those plans. */
+  planIds: "all" | string[];
+  source: "voice" | "coach" | "manual";
+  createdAt: string;
+}
+
+/** Transient indicator while the coach re-evaluates plans after new schedule context arrives. */
+export interface CoachReprocessingState {
+  id: string;
+  startedAt: string;
+  /** Short coach-framed reason shown in the subtle loading banner (e.g. "Flying · Sat"). */
+  reason: string;
+  planIds: string[];
+}
+
 export interface CoachMonitoringState {
   requests: CoachRequest[];
   reviewed: Record<string, string>;
@@ -81,6 +105,8 @@ export interface CoachMonitoringState {
   lease?: { id: string; until: string };
   /** Paid generations per decision id, counted at claim, so a dropped or failed result is never paid for over and over. */
   attempts?: Record<string, { count: number; at: string }>;
+  /** Present briefly while the coach re-evaluates plans after a new schedule constraint. */
+  reprocessing?: CoachReprocessingState | null;
 }
 
 export interface PlanQuiet {

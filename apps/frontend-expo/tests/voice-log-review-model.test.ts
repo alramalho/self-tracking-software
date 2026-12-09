@@ -4,6 +4,9 @@ import {
   activityPills,
   hasExtractedItems,
   metricPills,
+  scheduleConstraintDateLabel,
+  scheduleConstraintEmoji,
+  scheduleConstraintPills,
   summarizeUnresolvedItem,
 } from "../src/features/voice-log/review-model";
 import type { VoiceLogPreview } from "../src/features/voice-log/types";
@@ -137,4 +140,28 @@ test("activityPills and metricPills format concise visual chips", () => {
   });
   assert.equal(ratingPills[0].label, "4/5");
   assert.equal(ratingPills[1].kind, "date");
+});
+
+test("scheduleConstraint helpers format review cards and detect extracted schedule changes", () => {
+  const flying = {
+    fromDate: "2026-12-12",
+    toDate: "2026-12-12",
+    label: "Flying",
+    scope: "all_plans" as const,
+    planIds: [],
+    confidence: 0.94,
+    evidence: "Saturday I won't be here, I'll be flying",
+    impactCount: 3,
+  };
+  assert.equal(hasExtractedItems(basePreview({ scheduleConstraints: [flying] })), true);
+  assert.equal(scheduleConstraintEmoji("Flying"), "✈️");
+  assert.equal(scheduleConstraintEmoji("Travelling"), "🧳");
+  assert.equal(scheduleConstraintEmoji("Sick"), "🤒");
+  assert.equal(scheduleConstraintEmoji("Conference"), "📅");
+  assert.match(scheduleConstraintDateLabel("2026-12-12", "2026-12-12"), /12/);
+
+  const pills = scheduleConstraintPills(flying);
+  assert.equal(pills[0].kind, "date");
+  assert.deepEqual(pills[1], { kind: "neutral", label: "All plans" });
+  assert.deepEqual(pills[2], { kind: "accent", label: "3 sessions rebalance" });
 });

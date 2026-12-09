@@ -1,4 +1,4 @@
-import type { PlanWeekProjection } from "../plan-week/types";
+import type { PlanWeekBlockedDay, PlanWeekProjection, PlanWeekUnavailableDay } from "../plan-week/types";
 import type { WeekPlanStatus } from "../follow-through/pace";
 
 export type HomeItemKind = "scheduled" | "flexible" | "done";
@@ -23,6 +23,8 @@ export type HomeDayItem = {
   /** The coach's practice session for this day, when there is one: it opens the session screen. */
   sessionId?: string;
   time?: string | null;
+  /** Set when a fixed-date session collides with a user-declared unavailable day. */
+  conflictLabel?: string;
 };
 
 export type HomeDay = {
@@ -31,6 +33,8 @@ export type HomeDay = {
   isPast: boolean;
   /** Still to do first, then flexible slots, then what is already done. */
   items: HomeDayItem[];
+  /** Present when this calendar day has one or more unavailable-day blocks. */
+  blocked?: Pick<PlanWeekBlockedDay, "label" | "allPlans" | "blocks">;
 };
 
 export type HomeDaysInput = {
@@ -61,6 +65,7 @@ export type HomeProgressInput = {
     progress?: HomeProgressStreak | null;
   }[];
   entries: HomeDaysInput["entries"];
+  unavailableDays?: PlanWeekUnavailableDay[];
 };
 
 /** One plan at a glance under the two weeks: this week's sessions, then the streak towards the next badge. */

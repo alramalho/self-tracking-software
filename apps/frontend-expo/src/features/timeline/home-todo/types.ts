@@ -24,6 +24,8 @@ export interface HomeDayDetailProps {
   day: HomeDay;
   todayKey: string;
   testID?: string;
+  onClearUnavailable?: (blockId: string) => void;
+  clearingBlockId?: string | null;
   children?: ReactNode;
 }
 export interface HomeItemRowProps {

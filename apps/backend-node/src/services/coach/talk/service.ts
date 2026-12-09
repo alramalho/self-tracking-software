@@ -189,7 +189,13 @@ async function talkContext(userId: string, requestedPlanIds: string[]): Promise<
       const since = lastLog ?? formatInTimeZone(p.createdAt, timezone, "yyyy-MM-dd");
       const quietDays = Math.max(0, differenceInCalendarDays(parseISO(today), parseISO(since)));
       const planTz = followThroughState?.supports?.[p.id]?.timezone || timezone;
-      const week = planWeekStatus({ plan: p, entries: recentEntries, now, timezone: planTz });
+      const week = planWeekStatus({
+        plan: p,
+        entries: recentEntries,
+        now,
+        timezone: planTz,
+        unavailableDays: followThroughState?.unavailableDays,
+      });
       const rawMissed = achievement?.missedLastWeek ?? null;
       const missedLastWeek = rawMissed
         ? {

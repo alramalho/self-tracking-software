@@ -142,6 +142,7 @@ export function evaluateAccountability(input: AccountabilityInput): Accountabili
     // 1. Check current-week at-risk transition (once per plan per week).
     const weekStatus = planWeekStatus({
       plan: {
+        id: plan.id,
         outlineType: plan.outlineType,
         timesPerWeek: plan.timesPerWeek,
         createdAt: plan.createdAt,
@@ -154,6 +155,7 @@ export function evaluateAccountability(input: AccountabilityInput): Accountabili
       entries,
       now,
       timezone,
+      unavailableDays: state.unavailableDays,
     });
     if (weekStatus.status === "at_risk" && atRiskNotified[plan.id] !== weekStartKey) {
       empty.atRisk.push({

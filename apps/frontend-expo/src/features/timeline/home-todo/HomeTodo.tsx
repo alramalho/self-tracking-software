@@ -2,8 +2,10 @@ import { useMemo, useState } from "react";
 import { View } from "react-native";
 import { buildPlanWeekProjection } from "@tsw/prisma/plan-week";
 import { homeDays, homeProgress } from "@tsw/prisma/home-todo";
+import { isReprocessingActive } from "@tsw/prisma/follow-through/coach-inbox";
 import { Heading, useColors } from "@/components/ui";
-import { useFollowThrough } from "@/features/follow-through/api";
+import { CoachReprocessingBanner } from "@/features/coach/CoachReprocessingBanner";
+import { useClearUnavailableDay, useFollowThrough } from "@/features/follow-through/api";
 import { visibleSessions } from "@/features/follow-through/model";
 import { DayDetail, TwoWeeks } from "./Days";
 import { HomeProgress } from "./HomeProgress";
@@ -20,16 +22,30 @@ export function HomeTodo({ plans, entries }: HomeTodoProps) {
   }, [plans]);
   const logs = useMemo(() => entries.filter((entry) => !entry.deletedAt), [entries]);
   const state = useFollowThrough().data?.state;
+  const clearUnavailable = useClearUnavailableDay();
+  const unavailableDays = state?.unavailableDays;
+  const reprocessing = state?.monitoring?.reprocessing;
+  const isReprocessing = isReprocessingActive(reprocessing);
   const practice = useMemo(() => visibleSessions({ state, plans: visible }), [state, visible]);
   const projection = useMemo(
-    () => buildPlanWeekProjection({ plans: visible, entries: logs, now: new Date(), weekCount: 2 }),
-    [visible, logs],
+    () =>
+      buildPlanWeekProjection({
+        plans: visible,
+        entries: logs,
+        now: new Date(),
+        weekCount: 2,
+        unavailableDays,
+      }),
+    [visible, logs, unavailableDays],
   );
   const weeks = useMemo(
     () => homeDays({ projection, plans: visible, entries: logs, practice }),
     [projection, visible, logs, practice],
   );
-  const progress = useMemo(() => homeProgress({ projection, plans: visible, entries: logs }), [projection, visible]);
+  const progress = useMemo(
+    () => homeProgress({ projection, plans: visible, entries: logs, unavailableDays }),
+    [projection, visible, logs, unavailableDays],
+  );
   const [selectedKey, setSelectedKey] = useState(projection.todayKey);
   const day = weeks.flat().find((d) => d.key === selectedKey) ?? weeks[0][0];
   return (
@@ -37,8 +53,14 @@ export function HomeTodo({ plans, entries }: HomeTodoProps) {
       {!!visible.length && (
         <View style={{ gap: 14, padding: 16, borderRadius: 24, backgroundColor: c.card }}>
           <Heading>Soon</Heading>
+          {isReprocessing && <CoachReprocessingBanner reason={reprocessing.reason} />}
           <TwoWeeks weeks={weeks} selectedKey={day.key} onSelect={setSelectedKey} />
-          <DayDetail day={day} todayKey={projection.todayKey} />
+          <DayDetail
+            day={day}
+            todayKey={projection.todayKey}
+            onClearUnavailable={(blockId) => clearUnavailable.mutate(blockId)}
+            clearingBlockId={clearUnavailable.isPending ? clearUnavailable.variables : null}
+          />
           <HomeProgress rows={progress} />
         </View>
       )}

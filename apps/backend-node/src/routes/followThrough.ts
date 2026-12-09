@@ -57,6 +57,11 @@ import { caughtUp, endQuiet, talkTurn } from "../services/coach/talk/service";
 import { talkPauseRequestSchema, talkRequestSchema } from "../services/coach/talk/schema";
 import { designContinuation } from "../services/coach/continue/service";
 import { pausePlansUntil } from "../services/coach/talk/pause";
+import {
+  buildUnavailableBlocks,
+  mergeUnavailableBlocks,
+  removeUnavailableBlock,
+} from "../services/coach/schedule/reprocess";
 import { onboardingNotificationService } from "../services/onboardingNotificationService";
 
 const router = Router();
@@ -217,6 +222,45 @@ router.post("/inactivity-notices/:noticeId/dismiss", handle(async (req, res) => 
     for (const notice of notices) {
       if (notice.id === noticeId) notice.dismissedAt = now;
     }
+  });
+  res.json({ ok: true });
+}));
+// Unavailable days (e.g. flying, travelling, sick): add manually or clear a saved block.
+router.post("/unavailable-days", handle(async (req, res) => {
+  const body = z
+    .object({
+      from: dateKey,
+      until: dateKey,
+      label: z.string().trim().min(1).max(40),
+      planIds: z.union([z.literal("all"), z.array(z.string().min(1)).max(12)]).optional().default("all"),
+    })
+    .refine((data) => data.from <= data.until, { message: "End date must be on or after start date" })
+    .parse(req.body ?? {});
+  const now = new Date();
+  const timezone = req.user?.timezone || "UTC";
+  const todayKey = formatInTimeZone(now, timezone, "yyyy-MM-dd");
+  const blocks = buildUnavailableBlocks(
+    [
+      {
+        fromDate: body.from,
+        toDate: body.until,
+        label: body.label,
+        scope: body.planIds === "all" ? "all_plans" : "plans",
+        planIds: body.planIds === "all" ? [] : body.planIds,
+      },
+    ],
+    "manual",
+    now,
+  );
+  await changeState(req.user!.id, async (state) => {
+    state.unavailableDays = mergeUnavailableBlocks(state.unavailableDays, blocks, todayKey);
+  });
+  res.json({ block: blocks[0] });
+}));
+router.delete("/unavailable-days/:blockId", handle(async (req, res) => {
+  const blockId = String(req.params.blockId);
+  await changeState(req.user!.id, async (state) => {
+    state.unavailableDays = removeUnavailableBlock(state.unavailableDays, blockId);
   });
   res.json({ ok: true });
 }));

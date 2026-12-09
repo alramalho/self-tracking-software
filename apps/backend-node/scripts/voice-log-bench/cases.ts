@@ -7,7 +7,7 @@
  * the owner actually logs (running in kilometers, meditation in minutes, gym in sessions), in English and
  * Portuguese, including the failure the owner reported (a run that wasn't extracted).
  */
-import type { VoiceLogActivityContext, VoiceLogMetricContext } from "../../src/services/voice-log/extract";
+import type { VoiceLogActivityContext, VoiceLogMetricContext, VoiceLogPlanContext } from "../../src/services/voice-log/extract";
 import type { VoiceLogRefinementContext } from "../../src/services/voice-log/types";
 
 export const NOW = new Date("2026-11-12T19:00:00.000Z"); // Thursday 20:00 in Berlin
@@ -62,6 +62,12 @@ export const ownerMetrics: VoiceLogMetricContext[] = [
   { metricId: "productivity", title: "Productivity", emoji: "" },
 ];
 
+export const ownerPlans: VoiceLogPlanContext[] = [
+  { planId: "plan-run", goal: "Run 3x a week", emoji: "🏃", outlineType: "TIMES_PER_WEEK", timesPerWeek: 3, activityTitles: ["running"] },
+  { planId: "plan-gym", goal: "Gym 3x a week", emoji: "🏋️", outlineType: "TIMES_PER_WEEK", timesPerWeek: 3, activityTitles: ["gym"] },
+  { planId: "plan-read", goal: "Read every day", emoji: "📚", outlineType: "TIMES_PER_WEEK", timesPerWeek: 5, activityTitles: ["reading"] },
+];
+
 /** A second, smaller catalog with differently named activities, so the prompt isn't tuned to one person. */
 const otherActivities: VoiceLogActivityContext[] = [
   a("run", "Run", "km", "2026-11-10"),
@@ -81,12 +87,21 @@ export type ExpectedActivity = {
   estimated?: boolean;
 };
 
+export type ExpectedScheduleConstraint = {
+  fromDate: string;
+  toDate: string;
+  scope: "all_plans" | "plans";
+  planIds?: string[];
+  labelPattern?: RegExp;
+};
+
 export type BenchCase = {
   id: string;
   source: "real" | "written";
   transcript: string;
   activities?: VoiceLogActivityContext[];
   metrics?: VoiceLogMetricContext[];
+  plans?: VoiceLogPlanContext[];
   /** A spoken correction of an existing draft: transcript is the correction. */
   refinement?: VoiceLogRefinementContext;
   /** The log screen / coach catch-up mic: the catalog is that one activity. */
@@ -94,6 +109,8 @@ export type BenchCase = {
   expect: {
     activities: ExpectedActivity[];
     metrics?: { id: string; rating: number | number[] }[];
+    /** Expected scheduleConstraints; defaults to [] (no false positives). */
+    scheduleConstraints?: ExpectedScheduleConstraint[];
     /** The run/swim etc. must show up in unresolved (an amount the model must not guess). */
     unresolvedMentions?: RegExp;
     /** Details that must be kept in the matching activity's description, e.g. the time of a run. */
@@ -316,4 +333,124 @@ export const cases: BenchCase[] = [
   { id: "other-run", source: "written", transcript: "Went running, 4k.", activities: otherActivities, metrics: [], expect: { activities: [{ id: "run", quantity: 4 }] } },
   { id: "other-mixed", source: "written", transcript: "Did 50 push-ups, a strength workout and drank three glasses of water.", activities: otherActivities, metrics: [], expect: { activities: [{ id: "pushups", quantity: 50 }, { id: "strength", quantity: 1 }, { id: "water", quantity: 3 }] } },
   { id: "other-walk-hours", source: "written", transcript: "Walked for an hour and ten minutes.", activities: otherActivities, metrics: [], expect: { activities: [{ id: "walk", quantity: 70 }] } },
+
+  // Schedule & availability constraints (NOW is Thursday 2026-11-12; upcoming Saturday is 2026-11-14).
+  {
+    id: "schedule-saturday-flying-real",
+    source: "real",
+    transcript: "Saturday I won't be here, I'll be flying by the way.",
+    plans: ownerPlans,
+    expect: {
+      activities: [],
+      scheduleConstraints: [{ fromDate: "2026-11-14", toDate: "2026-11-14", scope: "all_plans", labelPattern: /fly|flight|travel/i }],
+    },
+  },
+  {
+    id: "schedule-multi-day-travel",
+    source: "written",
+    transcript: "I'm travelling Friday to Sunday so I won't be able to do any of my plans.",
+    plans: ownerPlans,
+    expect: {
+      activities: [],
+      scheduleConstraints: [{ fromDate: "2026-11-13", toDate: "2026-11-15", scope: "all_plans", labelPattern: /travel/i }],
+    },
+  },
+  {
+    id: "schedule-sick-today-tomorrow",
+    source: "written",
+    transcript: "Came down with a fever, I'm sick today and tomorrow so no training.",
+    plans: ownerPlans,
+    expect: {
+      activities: [],
+      scheduleConstraints: [{ fromDate: "2026-11-12", toDate: "2026-11-13", scope: "all_plans", labelPattern: /sick|fever|ill/i }],
+    },
+  },
+  {
+    id: "schedule-scoped-injury",
+    source: "written",
+    transcript: "Twisted my ankle, I can't run until Monday, gym and reading are still fine.",
+    plans: ownerPlans,
+    expect: {
+      activities: [],
+      scheduleConstraints: [{ fromDate: "2026-11-12", toDate: "2026-11-15", scope: "plans", planIds: ["plan-run"], labelPattern: /ankle|injur/i }],
+    },
+  },
+  {
+    id: "schedule-mixed-log-and-flight",
+    source: "written",
+    transcript: "Ran 5 kilometers today. By the way, I won't be here on Saturday, I'm flying.",
+    plans: ownerPlans,
+    expect: {
+      activities: [{ id: "running", quantity: 5 }],
+      scheduleConstraints: [{ fromDate: "2026-11-14", toDate: "2026-11-14", scope: "all_plans", labelPattern: /fly|flight/i }],
+    },
+  },
+  {
+    id: "schedule-pt-saturday-travel",
+    source: "written",
+    transcript: "No sábado não vou estar cá, vou apanhar um voo.",
+    plans: ownerPlans,
+    expect: {
+      activities: [],
+      scheduleConstraints: [{ fromDate: "2026-11-14", toDate: "2026-11-14", scope: "all_plans" }],
+    },
+  },
+  {
+    id: "schedule-refine-narrow-scope",
+    source: "written",
+    transcript: "Actually I can still read on the plane, just no running or gym.",
+    plans: ownerPlans,
+    refinement: {
+      originalTranscript: "Saturday I won't be here, I'll be flying by the way.",
+      currentDraft: {
+        activities: [],
+        metrics: [],
+        note: { title: "Flying Saturday", text: "Saturday I won't be here, I'll be flying.", date: "2026-11-12", confidence: 0.9 },
+        unresolved: [],
+        scheduleConstraints: [
+          { fromDate: "2026-11-14", toDate: "2026-11-14", label: "Flying", scope: "all_plans", planIds: [], confidence: 0.95, evidence: "Saturday I won't be here, I'll be flying" },
+        ],
+      },
+    },
+    expect: {
+      activities: [],
+      scheduleConstraints: [{ fromDate: "2026-11-14", toDate: "2026-11-14", scope: "plans", planIds: ["plan-gym", "plan-run"] }],
+    },
+  },
+  // Hard negatives: MUST NOT extract any scheduleConstraints (under-extract > over-extract).
+  {
+    id: "schedule-neg-might-be-busy",
+    source: "written",
+    transcript: "Saturday might be a bit busy, not sure yet.",
+    plans: ownerPlans,
+    expect: { activities: [], scheduleConstraints: [] },
+  },
+  {
+    id: "schedule-neg-feeling-lazy",
+    source: "written",
+    transcript: "Honestly feeling super lazy today, don't really feel like working out.",
+    plans: ownerPlans,
+    expect: { activities: [], scheduleConstraints: [] },
+  },
+  {
+    id: "schedule-neg-past-flight",
+    source: "written",
+    transcript: "Last Saturday I was flying so I missed my run.",
+    plans: ownerPlans,
+    expect: { activities: [], scheduleConstraints: [] },
+  },
+  {
+    id: "schedule-neg-far-future",
+    source: "written",
+    transcript: "Thinking about flying to Japan next summer.",
+    plans: ownerPlans,
+    expect: { activities: [], scheduleConstraints: [] },
+  },
+  {
+    id: "schedule-neg-maybe-tomorrow",
+    source: "written",
+    transcript: "Not sure if I'll have time for gym tomorrow, we'll see.",
+    plans: ownerPlans,
+    expect: { activities: [], scheduleConstraints: [] },
+  },
 ];

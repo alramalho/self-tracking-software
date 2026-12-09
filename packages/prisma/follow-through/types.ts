@@ -207,6 +207,8 @@ export interface FollowThroughState {
   missedWeeks?: Record<string, MissedWeekAnswer>;
   /** "What did you cover?" on learning plans, per plan. */
   coverage?: Record<string, import("./coverage").CoverageState>;
+  /** User-declared unavailable days (travel, flights, sick days) that rebalance the schedule. */
+  unavailableDays?: import("./coaching").UnavailableDayBlock[];
   version: 1;
   enabled: boolean;
   pausedAt: string | null;

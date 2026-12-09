@@ -9,6 +9,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { addMonths } from "date-fns";
 import { Archive, ArchiveRestore, CircleX, Loader2, Plus, PlusSquare, RefreshCw, Trash2, TriangleAlert } from "lucide-react";
 import { planWeekStatus, type WeekPlanStatus } from "@tsw/prisma/follow-through/pace";
+import { useFollowThrough } from "@/components/coach/useCoaching";
 import { useActivities } from "@/contexts/activities/useActivities";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import toast from "react-hot-toast";
@@ -203,6 +204,7 @@ const PlansRenderer: React.FC<PlansRendererProps> = ({
 }) => {
   const { plans, isLoadingPlans, isFetchingPlans, upsertPlan, updatePlans, deletePlan, archivePlan, unarchivePlan, isArchivingPlan, isUnarchivingPlan } = usePlans();
   const { activityEntries } = useActivities();
+  const unavailableDays = useFollowThrough().data?.state.unavailableDays;
   const { maxPlans, userPlanType: userPaidPlanType } = usePaidPlan();
   const { setShowUpgradePopover } = useUpgrade();
   const navigate = useNavigate();
@@ -522,7 +524,7 @@ const PlansRenderer: React.FC<PlansRendererProps> = ({
               <SortablePlanCard
                 key={plan.id}
                 plan={plan}
-                weekStatus={planWeekStatus({ plan, entries: activityEntries ?? [] }).status}
+                weekStatus={planWeekStatus({ plan, entries: activityEntries ?? [], unavailableDays }).status}
                 isSelected={activeSelectedPlanId === plan.id}
                 isLoading={
                   activeSelectedPlanId === plan.id &&

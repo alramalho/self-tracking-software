@@ -5,6 +5,7 @@ import type {
   VoiceLogMetric,
   VoiceLogPreview,
   VoiceLogReviewPill,
+  VoiceLogScheduleConstraint,
   VoiceLogUnresolved,
 } from "./types";
 
@@ -22,8 +23,48 @@ export function hasExtractedItems(preview: VoiceLogPreview): boolean {
   return Boolean(
     preview.activities.length ||
       preview.alreadyLogged?.length ||
-      preview.metrics.length,
+      preview.metrics.length ||
+      preview.scheduleConstraints?.length,
   );
+}
+
+export function scheduleConstraintEmoji(label: string): string {
+  if (/\b(?:fly|flying|flight|plane|airport|voo|voar)\b/i.test(label)) return "✈️";
+  if (/\b(?:travel|travelling|traveling|trip|away|vacation|holiday|viagem|viajar)\b/i.test(label)) return "🧳";
+  if (/\b(?:sick|fever|flu|ill|injur|ankle|knee|pain|doctor|surgery|recover|doente)\b/i.test(label)) return "🤒";
+  return "📅";
+}
+
+export function scheduleConstraintDateLabel(fromDate: string, toDate: string): string {
+  const fmt = (date: string) => {
+    const value = new Date(`${date}T12:00:00`);
+    return Number.isNaN(value.getTime())
+      ? date
+      : new Intl.DateTimeFormat(undefined, { weekday: "short", month: "short", day: "numeric" }).format(value);
+  };
+  return fromDate === toDate ? fmt(fromDate) : `${fmt(fromDate)} – ${fmt(toDate)}`;
+}
+
+export function scheduleConstraintPills(constraint: VoiceLogScheduleConstraint): VoiceLogReviewPill[] {
+  const pills: VoiceLogReviewPill[] = [
+    { kind: "date", label: scheduleConstraintDateLabel(constraint.fromDate, constraint.toDate) },
+    {
+      kind: "neutral",
+      label:
+        constraint.scope === "all_plans"
+          ? "All plans"
+          : constraint.plans?.length
+            ? constraint.plans.map((p) => `${p.emoji ? `${p.emoji} ` : ""}${p.goal}`).join(", ")
+            : `${constraint.planIds.length} ${constraint.planIds.length === 1 ? "plan" : "plans"}`,
+    },
+  ];
+  if ((constraint.impactCount ?? 0) > 0) {
+    pills.push({
+      kind: "accent",
+      label: `${constraint.impactCount} ${constraint.impactCount === 1 ? "session" : "sessions"} rebalance`,
+    });
+  }
+  return pills;
 }
 
 export function shortDateLabel(date: string, time?: string | null): string {

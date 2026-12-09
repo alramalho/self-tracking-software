@@ -23,6 +23,8 @@ export interface HomeDayDetailProps {
   day: HomeDay;
   todayKey: string;
   testId?: string;
+  onClearUnavailable?: (blockId: string) => void;
+  clearingBlockId?: string | null;
   children?: ReactNode;
 }
 

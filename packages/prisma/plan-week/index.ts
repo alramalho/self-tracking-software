@@ -1,4 +1,5 @@
 import type {
+  PlanWeekBlockedDay,
   PlanWeekCompletedCell,
   PlanWeekEntry,
   PlanWeekFlexibleCell,
@@ -8,11 +9,42 @@ import type {
   PlanWeekScheduledSession,
   PlanWeekSession,
   PlanWeekSummary,
+  PlanWeekUnavailableDay,
 } from "./types";
 
 export type * from "./types";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** Returns blocks covering a calendar dateKey (optionally scoped to a specific plan). */
+export function unavailableBlocksForDay(
+  dateKey: string,
+  unavailableDays?: PlanWeekUnavailableDay[],
+  planId?: string,
+): PlanWeekUnavailableDay[] {
+  if (!unavailableDays?.length) return [];
+  return unavailableDays.filter(
+    (block) =>
+      block.from <= dateKey &&
+      dateKey <= block.until &&
+      (!planId || block.planIds === "all" || block.planIds.includes(planId)),
+  );
+}
+
+/** True when the given calendar date is blocked for a plan (or for all plans when planId is omitted). */
+export function isDayUnavailableForPlan(
+  dateKey: string,
+  planId: string | undefined,
+  unavailableDays?: PlanWeekUnavailableDay[],
+): boolean {
+  if (!unavailableDays?.length) return false;
+  return unavailableDays.some(
+    (block) =>
+      block.from <= dateKey &&
+      dateKey <= block.until &&
+      (block.planIds === "all" || (!!planId && block.planIds.includes(planId))),
+  );
+}
 
 function pad2(value: number) {
   return String(value).padStart(2, "0");
@@ -211,6 +243,7 @@ export function buildPlanWeekProjection(
       for (const session of plan.sessions ?? []) {
         const dateKey = getPlanWeekDateKey(session.date, "UTC");
         if (!isDateKeyWithin(dateKey, weekStartKey, windowEndKey)) continue;
+        const conflicting = unavailableBlocksForDay(dateKey, input.unavailableDays, plan.id);
 
         scheduledKeys.add(`${session.activityId}|${dateKey}`);
         scheduledSessions.push({
@@ -220,6 +253,7 @@ export function buildPlanWeekProjection(
           planId: plan.id,
           planTitle: plan.goal,
           planEmoji: plan.emoji,
+          ...(conflicting.length ? { conflictLabel: conflicting[0].label } : {}),
         });
       }
       continue;
@@ -262,7 +296,12 @@ export function buildPlanWeekProjection(
       const target = getTimesPerWeekTargetForDays(plan, days);
       const openDays = days.filter((day) => {
         const dateKey = day.toISOString().slice(0, 10);
-        return dateKey >= todayKey && !completedDateKeys.includes(dateKey) && !(pausedThrough && dateKey <= pausedThrough);
+        return (
+          dateKey >= todayKey &&
+          !completedDateKeys.includes(dateKey) &&
+          !(pausedThrough && dateKey <= pausedThrough) &&
+          !isDayUnavailableForPlan(dateKey, plan.id, input.unavailableDays)
+        );
       });
       const remaining = Math.max(0, target - completedDateKeys.length);
 
@@ -349,12 +388,43 @@ export function buildPlanWeekProjection(
     });
   }
 
+  const blockedDays: PlanWeekBlockedDay[] = [];
+  if (input.unavailableDays?.length) {
+    const visiblePlanIds = new Set(input.plans.map((plan) => plan.id));
+    for (let offset = 0; offset < weekCount * 7; offset += 1) {
+      const dateKey = addDaysToDateKey(weekStartKey, offset);
+      const matching = input.unavailableDays.filter(
+        (block) =>
+          block.from <= dateKey &&
+          dateKey <= block.until &&
+          (block.planIds === "all" ||
+            visiblePlanIds.size === 0 ||
+            block.planIds.some((id) => visiblePlanIds.has(id))),
+      );
+      if (!matching.length) continue;
+      const allPlans =
+        matching.some((block) => block.planIds === "all") ||
+        (visiblePlanIds.size > 0 &&
+          Array.from(visiblePlanIds).every((id) =>
+            matching.some((block) => block.planIds === "all" || block.planIds.includes(id)),
+          ));
+      const labels = Array.from(new Set(matching.map((block) => block.label.trim()).filter(Boolean)));
+      blockedDays.push({
+        dateKey,
+        blocks: matching,
+        allPlans,
+        label: labels.join(" · ") || "Unavailable",
+      });
+    }
+  }
+
   return {
     weekStartKey,
     todayKey,
     scheduledSessions,
     flexibleCells,
     completedCells,
+    blockedDays,
     activities: Array.from(activityMap.values()),
     summaries,
   };

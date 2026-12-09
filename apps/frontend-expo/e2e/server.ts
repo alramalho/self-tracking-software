@@ -793,12 +793,39 @@ const server = http.createServer(async (req, res) => {
     return;
   }
   if (path === "/voice-logs/commit" && req.method === "POST") {
+    const constraints = Array.isArray(body.scheduleConstraints) ? body.scheduleConstraints : [];
+    for (const [index, constraint] of constraints.entries()) {
+      followThroughFixture(
+        "/follow-through/unavailable-days",
+        "POST",
+        {
+          id: `${body.clientRequestId}:${index}`,
+          from: constraint.fromDate,
+          until: constraint.toDate,
+          label: constraint.label,
+          planIds: constraint.scope === "plans" && constraint.planIds?.length ? constraint.planIds : "all",
+          source: "voice",
+          reprocessing:
+            index === 0
+              ? {
+                  id: body.clientRequestId,
+                  startedAt: new Date().toISOString(),
+                  reason: constraint.label,
+                  planIds: [],
+                }
+              : undefined,
+        },
+        state,
+      );
+    }
     send({
       success: true,
       duplicate: false,
       activityEntryIds: body.activities?.map(() => `entry-${Date.now()}`) ?? [],
       metricEntryIds: body.metrics?.map(() => `metric-${Date.now()}`) ?? [],
       noteId: `note-${Date.now()}`,
+      unavailableDaysAdded: constraints.length,
+      coachReprocessing: constraints.length > 0,
     });
     return;
   }

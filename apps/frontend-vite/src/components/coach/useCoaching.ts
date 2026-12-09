@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { FollowThroughSnapshot } from "@tsw/prisma/follow-through";
-import { masterOn, planCoachingOn, supportFor } from "@tsw/prisma/follow-through/coach-inbox";
+import { isReprocessingActive, masterOn, planCoachingOn, supportFor } from "@tsw/prisma/follow-through/coach-inbox";
 import { useApiWithAuth } from "@/api";
 import type { CompletePlan } from "@/contexts/plans";
 import type { CoachingSwitches } from "./types";
@@ -12,6 +12,23 @@ export function useFollowThrough() {
     queryKey: ["follow-through"],
     queryFn: async () => (await api.get<FollowThroughSnapshot>("/follow-through")).data,
     staleTime: 30_000,
+    refetchInterval: (query) =>
+      isReprocessingActive(query.state.data?.state.monitoring?.reprocessing) ? 2500 : false,
+  });
+}
+
+export function useClearUnavailableDay() {
+  const api = useApiWithAuth();
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: async (blockId: string) => {
+      await api.delete(`/follow-through/unavailable-days/${encodeURIComponent(blockId)}`);
+    },
+    onSuccess: () => {
+      void client.invalidateQueries({ queryKey: ["follow-through"] });
+      void client.invalidateQueries({ queryKey: ["plans"] });
+      void client.invalidateQueries({ queryKey: ["coach-attention"] });
+    },
   });
 }
 

@@ -41,11 +41,22 @@ export const voiceLogUnresolvedSchema = z.object({
   reason: z.string().trim().min(1).max(300),
 });
 
+export const voiceLogScheduleConstraintSchema = z.object({
+  fromDate: z.string().regex(datePattern),
+  toDate: z.string().regex(datePattern),
+  label: z.string().trim().min(1).max(40),
+  scope: z.enum(["all_plans", "plans"]),
+  planIds: z.array(z.string().min(1)).max(12),
+  confidence: z.number().min(0).max(1),
+  evidence: z.string().trim().min(1).max(200),
+});
+
 export const voiceLogExtractionSchema = z.object({
   activities: z.array(voiceLogActivitySchema).max(14),
   metrics: z.array(voiceLogMetricSchema).max(10),
   note: voiceLogNoteSchema.nullable(),
   unresolved: z.array(voiceLogUnresolvedSchema).max(10),
+  scheduleConstraints: z.array(voiceLogScheduleConstraintSchema).max(5).optional().default([]),
 });
 
 /**
@@ -86,6 +97,19 @@ export const voiceLogModelOutputSchema = z.object({
     .object({ title: z.string(), text: z.string(), date: z.string(), confidence: z.number() })
     .nullable(),
   unresolved: z.array(z.object({ text: z.string(), reason: z.string() })).max(10),
+  scheduleConstraints: z
+    .array(
+      z.object({
+        fromDate: z.string().describe("YYYY-MM-DD, first unavailable day"),
+        toDate: z.string().describe("YYYY-MM-DD, last unavailable day (same as fromDate for one day)"),
+        label: z.string().describe("Short 1-3 word reason (e.g. Flying, Travelling, Sick, Ankle injury)"),
+        scope: z.enum(["all_plans", "plans"]).describe("all_plans when whole day is unavailable; plans only when specific plans are blocked"),
+        planIds: z.array(z.string()).describe("Exact plan IDs from plans catalog when scope is plans; empty array when all_plans"),
+        confidence: z.number().describe("0 to 1; >= 0.8 only when unavailability is concrete and explicit"),
+        evidence: z.string().describe("Short verbatim quote from transcript supporting this block"),
+      }),
+    )
+    .max(5),
 });
 
 export const voiceLogCommitSchema = z.object({
@@ -95,6 +119,11 @@ export const voiceLogCommitSchema = z.object({
   activities: z.array(voiceLogActivitySchema.omit({ confidence: true })).max(14),
   metrics: z.array(voiceLogMetricSchema.omit({ confidence: true })).max(10),
   note: voiceLogNoteSchema,
+  scheduleConstraints: z
+    .array(voiceLogScheduleConstraintSchema.omit({ confidence: true }))
+    .max(5)
+    .optional()
+    .default([]),
 });
 
 export const voiceLogRefinementContextSchema = z.object({
@@ -120,6 +149,7 @@ export type VoiceLogFollowUp = z.infer<typeof voiceLogFollowUpSchema>;
 export type VoiceLogActivity = z.infer<typeof voiceLogActivitySchema>;
 export type VoiceLogMetric = z.infer<typeof voiceLogMetricSchema>;
 export type VoiceLogNote = z.infer<typeof voiceLogNoteSchema>;
+export type VoiceLogScheduleConstraint = z.infer<typeof voiceLogScheduleConstraintSchema>;
 export type VoiceLogExtraction = z.infer<typeof voiceLogExtractionSchema>;
 export type VoiceLogModelOutput = z.infer<typeof voiceLogModelOutputSchema>;
 export type VoiceLogCommit = z.infer<typeof voiceLogCommitSchema>;
@@ -136,6 +166,13 @@ export type VoiceLogMetricPreview = VoiceLogMetric & {
   emoji: string;
 };
 
+export type VoiceLogScheduleConstraintPreview = VoiceLogScheduleConstraint & {
+  /** Plan summaries when scope is "plans" (empty for "all_plans"). */
+  plans: { id: string; goal: string; emoji: string | null }[];
+  /** Number of currently planned/flexible slots sitting on the blocked day(s) that will rebalance or need moving. */
+  impactCount: number;
+};
+
 export type VoiceLogPreview = {
   clientRequestId: string;
   transcript: string;
@@ -146,4 +183,5 @@ export type VoiceLogPreview = {
   metrics: VoiceLogMetricPreview[];
   note: VoiceLogNote;
   unresolved: z.infer<typeof voiceLogUnresolvedSchema>[];
+  scheduleConstraints: VoiceLogScheduleConstraintPreview[];
 };

@@ -4,17 +4,23 @@ import { router } from "expo-router";
 import { ChevronRight, CircleX, Clock, CloudOff, TriangleAlert } from "lucide-react-native";
 import { formatDistanceToNowStrict } from "date-fns";
 import { planWeekStatus } from "@tsw/prisma/follow-through/pace";
+import { isReprocessingActive } from "@tsw/prisma/follow-through/coach-inbox";
 import { Text } from "@/components/typography/Text";
 import { Button, Panel, Screen, Status, useColors } from "@/components/ui";
 import { useCurrentUser, useEntries, usePlans } from "@/data/queries";
 import { useRefresh } from "@/data/useRefresh";
+import { useFollowThrough } from "@/features/follow-through/api";
 import { useConnectivity } from "@/features/offline/connectivity";
 import { coachIdentity } from "@/features/messages/coach";
 import { latestCoachChat } from "@/features/messages/service";
 import { MetricLogger } from "@/features/metrics/MetricLogger";
+import { VoiceLogDrawer } from "@/features/voice-log/VoiceLogDrawer";
+import { VoiceMicButton } from "@/features/voice-log/VoiceMicButton";
+import { usePendingVoiceLog } from "@/features/voice-log/usePendingVoiceLog";
 import { coachAvatar } from "./avatar";
 import { upcomingTitle } from "./model";
 import { CoachFireRow } from "./CoachFireRow";
+import { CoachReprocessingBanner } from "./CoachReprocessingBanner";
 import { CoachSettings } from "./CoachSettings";
 import { CoachItemDrawer } from "./inbox/CoachItemDrawer";
 import { useCoachInbox } from "./inbox/useCoachInbox";
@@ -107,12 +113,18 @@ export default function CoachScreen() {
   const user = useCurrentUser();
   const plans = usePlans();
   const entries = useEntries();
+  const followThrough = useFollowThrough();
   const inbox = useCoachInbox();
   const coaching = useCoachingSwitches();
   const coach = coachIdentity(user.data?.coachPersonality);
   const [open, setOpen] = useState<CoachItem>();
   const [checkIn, setCheckIn] = useState(false);
   const [settings, setSettings] = useState(false);
+  const [voiceLogOpen, setVoiceLogOpen] = useState(false);
+  const pendingVoice = usePendingVoiceLog();
+  const unavailableDays = followThrough.data?.state.unavailableDays;
+  const reprocessing = followThrough.data?.state.monitoring?.reprocessing;
+  const isReprocessing = isReprocessingActive(reprocessing);
   const { refresh, refreshing } = useRefresh(
     "follow-through",
     "plans",
@@ -125,7 +137,9 @@ export default function CoachScreen() {
     (p) => !p.archivedAt && !p.deletedAt && (!p.finishingDate || new Date(p.finishingDate) >= new Date()),
   );
   const runningPlans = active.filter((p) => !p.isPaused);
-  const statuses = runningPlans.map((p) => planWeekStatus({ plan: p, entries: entries.data ?? [] }).status);
+  const statuses = runningPlans.map((p) =>
+    planWeekStatus({ plan: p, entries: entries.data ?? [], unavailableDays }).status,
+  );
   const hasWarnings =
     inbox.items.some((i) => i.kind === "alert" || i.kind === "checkin_batch" || i.kind === "at_risk_batch" || i.kind === "inactivity") ||
     statuses.some((s) => s === "at_risk" || s === "off_track");
@@ -138,6 +152,7 @@ export default function CoachScreen() {
     router.push({ pathname: "/chat/[id]", params: { id: chat.id, type: "COACH" } });
   };
   return (
+    <View style={{ flex: 1 }}>
     <Screen testID="coach-screen" title="Coach" onRefresh={refresh} refreshing={refreshing}>
       {isOffline ? (
         <Panel testID="coach-offline-card" style={{ padding: 18, borderRadius: 18, gap: 14 }}>
@@ -216,6 +231,7 @@ export default function CoachScreen() {
 
       {!isOffline && (
       <>
+      {isReprocessing && <CoachReprocessingBanner reason={reprocessing.reason} />}
       <SectionLabel>Recent</SectionLabel>
       <Panel style={{ paddingVertical: 4, paddingHorizontal: 16, borderRadius: 18, gap: 0 }}>
         <Pressable
@@ -296,5 +312,15 @@ export default function CoachScreen() {
       <CoachSettings visible={settings} onClose={() => setSettings(false)} />
       {coaching.consentSheet}
     </Screen>
+    <VoiceMicButton pending={!!pendingVoice.draft} onPress={() => setVoiceLogOpen(true)} />
+    {voiceLogOpen && (
+      <VoiceLogDrawer
+        autoStart
+        initialDraft={pendingVoice.draft}
+        onPendingChange={pendingVoice.sync}
+        onClose={() => setVoiceLogOpen(false)}
+      />
+    )}
+    </View>
   );
 }

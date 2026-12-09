@@ -4,7 +4,7 @@ import { planWeekStatus, type WeekPlanStatus } from "./pace";
 import { atRiskMotivationLine } from "./motivation";
 export { atRiskMotivationLine };
 import type { MissedWeek } from "./streak";
-import type { CoachInactivityNotice, CoachReminder, CoachRequest } from "./coaching";
+import type { CoachInactivityNotice, CoachReminder, CoachReprocessingState, CoachRequest } from "./coaching";
 import type { CoachCheck, FollowThroughState, PlanSupport } from "./types";
 import { coverageAsk } from "./coverage";
 import { addDaysToDateKey, dateKeyToUTCDate, getPlanWeekDateKey, getPlanWeekStartKey } from "../plan-week";
@@ -161,6 +161,17 @@ export const defaultSupport = (plan: Pick<CoachPlan, "id">): PlanSupport => ({
 export const isFlexiblePlan = (plan: Pick<CoachPlan, "outlineType">, support?: PlanSupport) =>
   plan.outlineType !== "SPECIFIC" && (support?.mode ?? "WEEKLY") === "WEEKLY";
 
+/** True while a recent coach schedule-reprocessing run is still in progress (bounded so a crash never traps the UI). */
+export const REPROCESSING_TTL_MS = 60_000;
+export function isReprocessingActive(
+  reprocessing: CoachReprocessingState | null | undefined,
+  now = new Date(),
+): reprocessing is CoachReprocessingState {
+  if (!reprocessing?.startedAt) return false;
+  const started = Date.parse(reprocessing.startedAt);
+  return Number.isFinite(started) && now.getTime() - started < REPROCESSING_TTL_MS;
+}
+
 /** The master switch: the coach may reach out at all. */
 export const masterOn = (state?: FollowThroughState) =>
   !!state && !state.pausedAt && !state.monitoring?.outreachPaused;
@@ -238,6 +249,7 @@ export function planAlert<P extends CoachPlan>(input: {
   const weekTarget = typeof week?.plannedActivities === "number" ? week.plannedActivities : plan.timesPerWeek;
   const weekStatus = planWeekStatus({
     plan: {
+      id: plan.id,
       outlineType: plan.outlineType,
       timesPerWeek: weekTarget,
       createdAt: plan.createdAt,
@@ -249,6 +261,7 @@ export function planAlert<P extends CoachPlan>(input: {
     },
     entries: logs,
     now,
+    unavailableDays: state?.unavailableDays,
   });
   // Finishing this week's target proves they're back on track: clear any prior alert.
   if (weekStatus.status === "completed") return null;

@@ -4,7 +4,15 @@ vi.mock("../../utils/aiSdk", () => ({ generateObject: vi.fn() }));
 vi.mock("../../utils/prisma", () => ({ prisma: {} }));
 vi.mock("../sttService", () => ({ sttService: {} }));
 
-import { extractionPrompt, missedSinceLastLog, normalizeExtraction, roundQuantity, VOICE_LOG_PROMPT } from "./extract";
+import {
+  extractionPrompt,
+  missedSinceLastLog,
+  normalizeExtraction,
+  normalizeScheduleConstraints,
+  roundQuantity,
+  VOICE_LOG_PROMPT,
+  type VoiceLogPlanContext,
+} from "./extract";
 import { voiceLogSamplesFile } from "./samples";
 import { entryDescription } from "./service";
 import type { VoiceLogModelOutput } from "./types";
@@ -34,6 +42,7 @@ const output = (partial: Partial<VoiceLogModelOutput>): VoiceLogModelOutput => (
   metrics: [],
   note: null,
   unresolved: [],
+  scheduleConstraints: [],
   ...partial,
 });
 
@@ -205,5 +214,96 @@ describe("missedSinceLastLog", () => {
     expect(days).toHaveLength(14);
     expect(days[0]).toBe("2026-11-12");
     expect(days.at(-1)).toBe("2026-11-25");
+  });
+});
+
+describe("normalizeScheduleConstraints", () => {
+  const plans: VoiceLogPlanContext[] = [
+    { planId: "plan-run", goal: "Run 3x/wk", emoji: "🏃", outlineType: "TIMES_PER_WEEK", timesPerWeek: 3, activityTitles: ["running"] },
+    { planId: "plan-read", goal: "Read daily", emoji: "📚", outlineType: "TIMES_PER_WEEK", timesPerWeek: 5, activityTitles: ["reading"] },
+  ];
+
+  const constraint = (overrides: Partial<VoiceLogModelOutput["scheduleConstraints"][number]> = {}) => ({
+    fromDate: "2026-11-14",
+    toDate: "2026-11-14",
+    label: "Flying",
+    scope: "all_plans" as const,
+    planIds: [],
+    confidence: 0.92,
+    evidence: "Saturday I won't be here, I'll be flying",
+    ...overrides,
+  });
+
+  it("accepts clear upcoming unavailability across all plans", () => {
+    const result = normalizeScheduleConstraints([constraint()], "2026-11-12", plans);
+    expect(result).toEqual([
+      expect.objectContaining({
+        fromDate: "2026-11-14",
+        toDate: "2026-11-14",
+        label: "Flying",
+        scope: "all_plans",
+        planIds: [],
+      }),
+    ]);
+  });
+
+  it("drops low-confidence, past, out-of-horizon, over-long, and fillingOneLog constraints", () => {
+    const result = normalizeScheduleConstraints(
+      [
+        constraint({ confidence: 0.6 }),
+        constraint({ fromDate: "2026-11-08", toDate: "2026-11-09" }),
+        constraint({ fromDate: "2026-12-20", toDate: "2026-12-21" }),
+        constraint({ fromDate: "2026-11-14", toDate: "2026-12-05" }),
+      ],
+      "2026-11-12",
+      plans,
+    );
+    expect(result).toEqual([]);
+    expect(normalizeScheduleConstraints([constraint()], "2026-11-12", plans, true)).toEqual([]);
+  });
+
+  it("clamps a stretch that started yesterday and continues through tomorrow to start today", () => {
+    const result = normalizeScheduleConstraints(
+      [constraint({ fromDate: "2026-11-11", toDate: "2026-11-13", label: "Sick." })],
+      "2026-11-12",
+      plans,
+    );
+    expect(result).toEqual([
+      expect.objectContaining({ fromDate: "2026-11-12", toDate: "2026-11-13", label: "Sick" }),
+    ]);
+  });
+
+  it("filters plan-scoped constraints to valid active plans and upgrades all-selected to all_plans", () => {
+    expect(
+      normalizeScheduleConstraints(
+        [constraint({ scope: "plans", planIds: ["unknown-plan"] })],
+        "2026-11-12",
+        plans,
+      ),
+    ).toEqual([]);
+
+    expect(
+      normalizeScheduleConstraints(
+        [constraint({ scope: "plans", planIds: ["plan-run", "unknown"] })],
+        "2026-11-12",
+        plans,
+      ),
+    ).toEqual([expect.objectContaining({ scope: "plans", planIds: ["plan-run"] })]);
+
+    expect(
+      normalizeScheduleConstraints(
+        [constraint({ scope: "plans", planIds: ["plan-run", "plan-read"] })],
+        "2026-11-12",
+        plans,
+      ),
+    ).toEqual([expect.objectContaining({ scope: "all_plans", planIds: [] })]);
+  });
+
+  it("scores schedule constraint benchmark cases accurately", () => {
+    const flyingCase = cases.find((c) => c.id === "schedule-saturday-flying-real")!;
+    const negativeCase = cases.find((c) => c.id === "schedule-neg-might-be-busy")!;
+    const ok = normalizeExtraction(output({ scheduleConstraints: [constraint()] }), flyingCase.transcript, "2026-11-12", activities, metrics, undefined, plans);
+    expect(score(flyingCase, ok)).toEqual([]);
+    expect(score(negativeCase, ok)).toEqual(["unexpected scheduleConstraint 2026-11-14..2026-11-14 (Flying)"]);
   });
 });

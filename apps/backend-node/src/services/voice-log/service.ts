@@ -1,9 +1,19 @@
 import { fromZonedTime } from "date-fns-tz";
+import { buildPlanWeekProjection } from "@tsw/prisma/plan-week";
+import type { FollowThroughState } from "@tsw/prisma/follow-through";
 import { prisma } from "../../utils/prisma";
 import { sttService } from "../sttService";
 import type { ActivityEntry, MetricEntry } from "@tsw/prisma";
 import { logger } from "../../utils/logger";
-import { extractVoiceLog, localDate, RECENT_DAYS } from "./extract";
+import { changeState } from "../follow-through/store";
+import { monitoringState } from "../coach/monitoring/model";
+import {
+  buildUnavailableBlocks,
+  mergeUnavailableBlocks,
+  reprocessScheduleChange,
+  reprocessingReason,
+} from "../coach/schedule/reprocess";
+import { extractVoiceLog, localDate, RECENT_DAYS, type VoiceLogPlanContext } from "./extract";
 import { recordVoiceLogSample, storeVoiceRecording } from "./samples";
 import { isVoiceNotePromptEcho, voiceNotePrompt } from "../stt/voiceNotePrompt";
 import {
@@ -12,6 +22,7 @@ import {
   type VoiceLogFollowUp,
   type VoiceLogCommit,
   type VoiceLogPreview,
+  type VoiceLogScheduleConstraintPreview,
 } from "./types";
 
 const MAX_TRANSCRIPT_LENGTH = 4_000;
@@ -126,7 +137,8 @@ export async function previewVoiceLog(input: {
 
   // The catalog comes first: its titles prime speech-to-text (stt/voiceNotePrompt.ts) and then the extraction.
   const recentSince = new Date(now.getTime() - (RECENT_DAYS + 1) * 24 * 60 * 60 * 1000);
-  const [activities, metrics, latestEntries, recentEntries, plans] = await Promise.all([
+  const futureUntil = new Date(now.getTime() + 21 * 24 * 60 * 60 * 1000);
+  const [activities, metrics, latestEntries, recentEntries, plans, coachingRow] = await Promise.all([
     prisma.activity.findMany({
       where: { userId: input.userId, deletedAt: null },
       select: { id: true, title: true, emoji: true, measure: true },
@@ -150,12 +162,21 @@ export async function previewVoiceLog(input: {
     prisma.plan.findMany({
       where: { userId: input.userId, deletedAt: null, archivedAt: null },
       select: {
+        id: true,
         goal: true,
         emoji: true,
+        outlineType: true,
         timesPerWeek: true,
-        activities: { select: { id: true } },
-        sessions: { where: { date: { gte: recentSince, lte: now } }, select: { activityId: true, date: true } },
+        finishingDate: true,
+        isPaused: true,
+        pauseHistory: true,
+        activities: { where: { deletedAt: null }, select: { id: true, title: true, emoji: true, measure: true } },
+        sessions: { where: { date: { gte: recentSince, lte: futureUntil } }, select: { id: true, activityId: true, date: true, quantity: true } },
       },
+    }),
+    prisma.coachingState.findUnique({
+      where: { userId: input.userId },
+      select: { data: true },
     }),
   ]);
   const mostRecent = (id: string) =>
@@ -190,7 +211,11 @@ export async function previewVoiceLog(input: {
       .map((entry) => [entry.activityId!, localDate(entry._max.datetime!, timezone)]),
   );
 
-  const recent = recentActivity(recentEntries, plans, timezone);
+  const recent = recentActivity(
+    recentEntries,
+    plans.map((p) => ({ ...p, sessions: p.sessions.filter((s) => s.date <= now) })),
+    timezone,
+  );
   const activityContext = activities
     .filter((activity) => !input.focusActivityId || activity.id === input.focusActivityId)
     .map((activity) => ({
@@ -208,12 +233,27 @@ export async function previewVoiceLog(input: {
     emoji: metric.emoji,
   }));
 
+  const activePlans = plans.filter(
+    (plan) => !plan.isPaused && (!plan.finishingDate || plan.finishingDate >= now),
+  );
+  const planContext: VoiceLogPlanContext[] = input.focusActivityId
+    ? []
+    : activePlans.map((plan) => ({
+        planId: plan.id,
+        goal: plan.goal,
+        emoji: plan.emoji,
+        outlineType: plan.outlineType,
+        timesPerWeek: plan.timesPerWeek,
+        activityTitles: plan.activities.map((a) => a.title),
+      }));
+
   const generated = await extractVoiceLog({
     transcript,
     now,
     timezone,
     activities: activityContext,
     metrics: metricContext,
+    plans: planContext,
     refinement: input.refinement,
     followUp: input.followUp,
     fillingOneLog: Boolean(input.focusActivityId),
@@ -223,6 +263,49 @@ export async function previewVoiceLog(input: {
 
   const activityById = new Map(activityContext.map((activity) => [activity.activityId, activity]));
   const metricById = new Map(metricContext.map((metric) => [metric.metricId, metric]));
+  const planById = new Map(activePlans.map((plan) => [plan.id, plan]));
+  const existingState = (coachingRow?.data as FollowThroughState | undefined) ?? undefined;
+  const currentProjection = extraction.scheduleConstraints.length
+    ? buildPlanWeekProjection({
+        plans: activePlans,
+        entries: recentEntries,
+        now,
+        timezone,
+        weekCount: 3,
+        unavailableDays: existingState?.unavailableDays,
+      })
+    : null;
+
+  const scheduleConstraints: VoiceLogScheduleConstraintPreview[] = extraction.scheduleConstraints.map(
+    (constraint) => {
+      const targetPlanIds =
+        constraint.scope === "plans" ? new Set(constraint.planIds) : null;
+      let impactCount = 0;
+      if (currentProjection) {
+        for (const cell of currentProjection.flexibleCells) {
+          if (cell.dateKey < constraint.fromDate || cell.dateKey > constraint.toDate) continue;
+          if (targetPlanIds && !targetPlanIds.has(cell.planId)) continue;
+          impactCount += 1;
+        }
+        for (const session of currentProjection.scheduledSessions) {
+          if (session.dateKey < constraint.fromDate || session.dateKey > constraint.toDate) continue;
+          if (targetPlanIds && !targetPlanIds.has(session.planId)) continue;
+          impactCount += 1;
+        }
+      }
+      return {
+        ...constraint,
+        plans:
+          constraint.scope === "plans"
+            ? constraint.planIds
+                .map((id) => planById.get(id))
+                .filter((p): p is NonNullable<typeof p> => !!p)
+                .map((p) => ({ id: p.id, goal: p.goal, emoji: p.emoji }))
+            : [],
+        impactCount,
+      };
+    },
+  );
 
   const responseTranscript = input.refinement
     ? `${input.refinement.originalTranscript}\n\nFollow-up correction: ${transcript}`.slice(
@@ -280,6 +363,7 @@ export async function previewVoiceLog(input: {
     })),
     note: extraction.note!,
     unresolved: extraction.unresolved,
+    scheduleConstraints,
   };
 }
 
@@ -449,11 +533,51 @@ export async function commitVoiceLog(input: {
     return { duplicate: false, activityEntries, metricEntries, note };
   });
 
+  let unavailableDaysAdded = 0;
+  let coachReprocessing = false;
+
+  if (!result.duplicate && commit.scheduleConstraints.length > 0) {
+    const now = new Date();
+    const todayKey = localDate(now, timezone);
+    const incoming = buildUnavailableBlocks(
+      commit.scheduleConstraints,
+      "voice",
+      now,
+      commit.clientRequestId,
+    );
+    const affectedPlanIds = Array.from(
+      new Set(
+        commit.scheduleConstraints.flatMap((c) => (c.scope === "plans" ? c.planIds : [])),
+      ),
+    );
+    await changeState(input.userId, async (state) => {
+      state.unavailableDays = mergeUnavailableBlocks(state.unavailableDays, incoming, todayKey);
+      const monitoring = (state.monitoring ??= monitoringState());
+      monitoring.reprocessing = {
+        id: commit.clientRequestId,
+        startedAt: now.toISOString(),
+        reason: reprocessingReason(commit.scheduleConstraints),
+        planIds: affectedPlanIds,
+      };
+    });
+    unavailableDaysAdded = incoming.length;
+    coachReprocessing = true;
+    void reprocessScheduleChange({
+      userId: input.userId,
+      reprocessingId: commit.clientRequestId,
+      constraints: commit.scheduleConstraints,
+      timezone,
+      now,
+    });
+  }
+
   return {
     success: true,
     duplicate: result.duplicate,
     activityEntryIds: result.activityEntries.map((entry) => entry.id),
     metricEntryIds: result.metricEntries.map((entry) => entry.id),
     noteId: result.note.id,
+    unavailableDaysAdded,
+    coachReprocessing,
   };
 }

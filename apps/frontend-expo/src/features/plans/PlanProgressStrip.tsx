@@ -10,6 +10,7 @@ import { useContext } from "react";
 import { useColors } from "@/components/ui";
 import { Text } from "@/components/typography/Text";
 import { dayKey } from "@/core/dates";
+import { useFollowThrough } from "@/features/follow-through/api";
 import type { PlanProgressStripProps, SteppedProgressProps } from "./types";
 function SteppedProgress({
   value,
@@ -149,6 +150,7 @@ function SteppedProgress({
   );
 }
 export function PlanProgressStrip({ plan, entries }: PlanProgressStripProps) {
+  const unavailableDays = useFollowThrough().data?.state.unavailableDays;
   const week = plan.progress?.weeks?.find((w) =>
     isSameWeek(new Date(w.startDate), new Date()),
   );
@@ -171,6 +173,7 @@ export function PlanProgressStrip({ plan, entries }: PlanProgressStripProps) {
     }));
   const weekStatus = planWeekStatus({
     plan: {
+      id: plan.id,
       outlineType: plan.outlineType,
       timesPerWeek: max || plan.timesPerWeek,
       createdAt: plan.createdAt,
@@ -181,6 +184,7 @@ export function PlanProgressStrip({ plan, entries }: PlanProgressStripProps) {
       sessions: plan.sessions,
     },
     entries: weekEntries,
+    unavailableDays,
   }).status;
   const weekIcon = weekStatus === "off_track" ? CircleX : weekStatus === "at_risk" ? TriangleAlert : undefined;
   const weekIconEmoji = weekStatus === "off_track" || weekStatus === "at_risk" ? undefined : "🔥";

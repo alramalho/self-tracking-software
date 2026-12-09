@@ -5,6 +5,7 @@ import type { SessionTargets } from "@tsw/prisma/follow-through";
 import { planDays } from "@tsw/prisma/follow-through/coach-inbox";
 import { homeDays } from "@tsw/prisma/home-todo";
 import { DayDetail, TwoWeeks } from "@/components/home-todo/Days";
+import { useClearUnavailableDay, useFollowThrough } from "@/components/coach/useCoaching";
 import { liftText, paceText } from "@tsw/prisma/follow-through/session-format";
 import type { PlanDay, PlanWeeksProps, SessionTargetRowsProps, TargetRowProps } from "./types";
 
@@ -35,13 +36,23 @@ function SessionTargetRows({ targets }: SessionTargetRowsProps) {
 // This week and next for one plan: the homepage's tiles and rows, plus the coach's targets for a session.
 // Same as the iPhone app's plan page.
 export function PlanWeeks({ plan, entries }: PlanWeeksProps) {
+  const followThrough = useFollowThrough();
+  const clearUnavailable = useClearUnavailableDay();
+  const unavailableDays = followThrough.data?.state.unavailableDays;
   const planEntries = useMemo(
     () => entries.filter((e) => !e.deletedAt && plan.activities.some((a) => a.id === e.activityId)),
     [plan, entries],
   );
   const projection = useMemo(
-    () => buildPlanWeekProjection({ plans: [plan], entries: planEntries, now: new Date(), weekCount: 2 }),
-    [plan, planEntries],
+    () =>
+      buildPlanWeekProjection({
+        plans: [plan],
+        entries: planEntries,
+        now: new Date(),
+        weekCount: 2,
+        unavailableDays,
+      }),
+    [plan, planEntries, unavailableDays],
   );
   const weeks = useMemo(
     () => homeDays({ projection, plans: [plan], entries: planEntries }),
@@ -55,7 +66,13 @@ export function PlanWeeks({ plan, entries }: PlanWeeksProps) {
   return (
     <div data-testid="plan-weeks" className="flex flex-col gap-3">
       <TwoWeeks weeks={weeks} selectedKey={day.key} onSelect={setSelectedKey} testPrefix="plan-day" />
-      <DayDetail day={day} todayKey={projection.todayKey} testId="plan-day-detail">
+      <DayDetail
+        day={day}
+        todayKey={projection.todayKey}
+        testId="plan-day-detail"
+        onClearUnavailable={(blockId) => clearUnavailable.mutate(blockId)}
+        clearingBlockId={clearUnavailable.isPending ? clearUnavailable.variables : null}
+      >
         {targets && <SessionTargetRows targets={targets} />}
         {session?.descriptiveGuide && <p className="pb-1 text-sm leading-5 text-muted-foreground">{session.descriptiveGuide}</p>}
       </DayDetail>

@@ -1,4 +1,11 @@
-import { addDaysToDateKey, dateKeyToUTCDate, getPlanWeekDateKey, getPlanWeekStartKey } from "../plan-week";
+import {
+  addDaysToDateKey,
+  dateKeyToUTCDate,
+  getPlanWeekDateKey,
+  getPlanWeekStartKey,
+  isDayUnavailableForPlan,
+  type PlanWeekUnavailableDay,
+} from "../plan-week";
 
 const DAY = 86_400_000;
 
@@ -19,6 +26,7 @@ export interface WeekPlanStatusInput {
 }
 
 export interface PlanWeekStatusPlan {
+  id?: string;
   outlineType?: string | null;
   timesPerWeek?: number | null;
   createdAt?: Date | string | null;
@@ -105,8 +113,9 @@ export function planWeekStatus(input: {
   entries: PlanWeekStatusEntry[];
   now?: Date;
   timezone?: string | null;
+  unavailableDays?: PlanWeekUnavailableDay[];
 }): PlanWeekStatusResult {
-  const { plan, entries, now = new Date(), timezone } = input;
+  const { plan, entries, now = new Date(), timezone, unavailableDays } = input;
   const todayKey = getPlanWeekDateKey(now, timezone);
   const weekStartKey = getPlanWeekStartKey(now, timezone);
   const weekEndKey = addDaysToDateKey(weekStartKey, 6);
@@ -143,7 +152,7 @@ export function planWeekStatus(input: {
 
   const doneDays = doneKeys.size;
   const loggedToday = doneKeys.has(todayKey);
-  const daysLeft = Math.max(0, daysBetweenKeys(todayKey, weekEndKey) + 1);
+  const calendarDaysLeft = Math.max(0, daysBetweenKeys(todayKey, weekEndKey) + 1);
   const lastPause = Array.isArray(plan.pauseHistory)
     ? (plan.pauseHistory.at(-1) as { until?: unknown } | undefined)
     : undefined;
@@ -154,10 +163,13 @@ export function planWeekStatus(input: {
     : null;
 
   let openDays = 0;
-  for (let i = 0; i < daysLeft; i += 1) {
+  let daysLeft = 0;
+  for (let i = 0; i < calendarDaysLeft; i += 1) {
     const key = addDaysToDateKey(todayKey, i);
-    if (doneKeys.has(key)) continue;
     if (pausedThrough && key <= pausedThrough) continue;
+    if (isDayUnavailableForPlan(key, plan.id, unavailableDays)) continue;
+    daysLeft += 1;
+    if (doneKeys.has(key)) continue;
     openDays += 1;
   }
 
