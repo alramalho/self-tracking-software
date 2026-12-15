@@ -3,7 +3,7 @@ import { formatInTimeZone } from "date-fns-tz";
 import { prisma } from "../../../utils/prisma";
 import { logger } from "../../../utils/logger";
 import { getCoachPersonalityConfig } from "../../coachPersonalityService";
-import { effortFor, planModel } from "../../aiModelIds";
+import { structuredCoachReply } from "../structuredReply";
 import { gatewayGenerator } from "../../plan-design/generator";
 import type { ObjectGenerator } from "../../plan-design/types";
 import { changeState } from "../../follow-through/store";
@@ -298,11 +298,9 @@ async function remember(userId: string, planIds: string[], said: string, shown: 
 export async function talkTurn(userId: string, planId: string, request: TalkRequest, generate: ObjectGenerator = gatewayGenerator) {
   const requestedIds = normalizePlanIds(planId, request.planIds);
   const context = await talkContext(userId, requestedIds);
-  const model = planModel("quick");
   const { object } = await generate({
     name: "talkTurn",
-    schema: turnSchema,
-    system: talkPrompt(context.coach.persona),
+    ...structuredCoachReply(talkPrompt(context.coach.persona), turnSchema),
     prompt: JSON.stringify({
       ...context,
       clock: undefined,
@@ -312,8 +310,6 @@ export async function talkTurn(userId: string, planId: string, request: TalkRequ
       turns: request.turns,
       notSure: request.notSure,
     }),
-    model,
-    effort: effortFor(model),
   });
   const settled = settleTurn(object, request, context.today, context.checkIn, context.planIds);
   if (settled.over) await finish(userId, context.planIds, request, settled, context);

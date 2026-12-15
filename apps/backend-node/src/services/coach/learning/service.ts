@@ -4,7 +4,7 @@ import { answerCoverage, isLearningPlan } from "@tsw/prisma/follow-through/cover
 import { prisma } from "../../../utils/prisma";
 import { logger } from "../../../utils/logger";
 import { getCoachPersonalityConfig } from "../../coachPersonalityService";
-import { effortFor, planModel } from "../../aiModelIds";
+import { structuredCoachReply } from "../structuredReply";
 import { gatewayGenerator } from "../../plan-design/generator";
 import type { ObjectGenerator } from "../../plan-design/types";
 import { changeState } from "../../follow-through/store";
@@ -65,14 +65,10 @@ export async function checkCoverage(
     upcoming: upcoming.map((s) => ({ id: s.id, date: day(s.date), title: s.title, guide: s.descriptiveGuide })),
     coach: coach.displayName,
   };
-  const model = planModel("quick");
   const { object } = await generate({
     name: "learningCoverage",
-    schema: coverageSchema,
-    system: coveragePrompt(coach.systemPrompt),
+    ...structuredCoachReply(coveragePrompt(coach.systemPrompt), coverageSchema),
     prompt: JSON.stringify(input),
-    model,
-    effort: effortFor(model),
   });
 
   // Only sessions that are still ahead, and only with a reason to show.

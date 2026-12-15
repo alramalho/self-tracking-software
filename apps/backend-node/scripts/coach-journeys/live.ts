@@ -11,7 +11,8 @@ import { z } from "zod/v4";
 import { talkPrompt } from "../../src/services/coach/talk/prompt";
 import { turnSchema } from "../../src/services/coach/talk/schema";
 import { gatewayGenerator } from "../../src/services/plan-design/generator";
-import { effortFor, planModel, GPT_6_LUNA_MODEL } from "../../src/services/aiModelIds";
+import { GPT_6_LUNA_MODEL } from "../../src/services/aiModelIds";
+import { structuredCoachReply } from "../../src/services/coach/structuredReply";
 import { getCoachPersonalityConfig } from "../../src/services/coachPersonalityService";
 import { generateFromSnapshot } from "../../src/services/coach/monitoring/generation/service";
 import { scheduledCoachSnapshot } from "../../src/services/coach/monitoring/generation/context";
@@ -24,11 +25,9 @@ export const liveSpend = () => spend;
 const cost = (r: { providerMetadata?: unknown }) => Number((r.providerMetadata as { gateway?: { cost?: string } } | undefined)?.gateway?.cost) || 0;
 
 export const liveTalk: TalkModel = async ({ journey, reason, turns, notSure, today, weekday, history }) => {
-  const model = planModel("quick");
   const result = await gatewayGenerator({
     name: "talkTurn",
-    schema: turnSchema,
-    system: talkPrompt(coach.systemPrompt),
+    ...structuredCoachReply(talkPrompt(coach.systemPrompt), turnSchema),
     prompt: JSON.stringify({
       coach: coach.displayName,
       checkIn: { earliestToday: null, latest: "22:00", usual: "20:00" },
@@ -42,8 +41,6 @@ export const liveTalk: TalkModel = async ({ journey, reason, turns, notSure, tod
       turns: turns.map((t) => ({ say: t.question, answer: t.answer })),
       notSure,
     }),
-    model,
-    effort: effortFor(model),
   } as never);
   spend += (result as { usage?: { costUsd?: number } }).usage?.costUsd ?? 0;
   return (result as { object: never }).object;

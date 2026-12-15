@@ -1,7 +1,7 @@
 import type { GatewayProviderOptions } from "@ai-sdk/gateway";
 import type { CallSettings } from "ai";
 import type { User } from "@tsw/prisma";
-import { DEEPSEEK_V4_1_FLASH_MODEL, GPT_56_LUNA_MODEL } from "./aiModelIds";
+import { GPT_56_LUNA_MODEL } from "./aiModelIds";
 
 /** Gateway routing (order / only) paired with a model id — see Vercel AI Gateway provider options. */
 export type CoachAgentGatewayRouting = Pick<
@@ -15,12 +15,7 @@ export type CoachAgentModelConfig = {
 };
 
 export const KIMI_K3_MODEL = "moonshotai/kimi-k3";
-export const DEFAULT_COACH_AGENT_MODEL = GPT_56_LUNA_MODEL;
-export const DEFAULT_AUTONOMOUS_COACH_AGENT_MODEL = GPT_56_LUNA_MODEL;
-// Plan monitoring (first weeks, weekly reviews, lapse messages) runs in the background, so
-// latency matters less than session detail. Compared on 24 Sep 2026: docs/reviews/coaching.
-export const DEFAULT_SCHEDULED_COACH_MODEL = DEEPSEEK_V4_1_FLASH_MODEL;
-export const DEFAULT_COACH_AGENT_VISION_MODEL = "openai/gpt-4.1";
+export const DEFAULT_COACH_AGENT_MODEL = "deepseek/deepseek-v4.1-flash-1214";
 
 const DEFAULT_COACH_AGENT_FALLBACK_MODELS = [
   GPT_56_LUNA_MODEL,
@@ -76,13 +71,13 @@ function getGatewayRoutingForModel(
 export function resolveAutonomousCoachAgentModel(): string {
   return (
     process.env.AUTONOMOUS_COACH_AGENT_MODEL?.trim() ||
-    DEFAULT_AUTONOMOUS_COACH_AGENT_MODEL
+    DEFAULT_COACH_AGENT_MODEL
   );
 }
 
 export function resolveScheduledCoachModel(): string {
   return (
-    process.env.SCHEDULED_COACH_MODEL?.trim() || DEFAULT_SCHEDULED_COACH_MODEL
+    process.env.SCHEDULED_COACH_MODEL?.trim() || DEFAULT_COACH_AGENT_MODEL
   );
 }
 
@@ -105,7 +100,7 @@ export function resolveCoachAgentVisionModelConfig(
   const model =
     modelOverride?.trim() ||
     process.env.COACH_AGENT_VISION_MODEL?.trim() ||
-    DEFAULT_COACH_AGENT_VISION_MODEL;
+    DEFAULT_COACH_AGENT_MODEL;
 
   const gateway = getGatewayRoutingForModel(model);
 

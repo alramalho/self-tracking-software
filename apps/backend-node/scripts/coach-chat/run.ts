@@ -8,6 +8,7 @@
  *   TZ=UTC node --import tsx scripts/coach-chat/run.ts --models openai/gpt-5.6-luna,deepseek/deepseek-v4.1-flash --runs 2
  *   ... --only hsk-deadline,first-walk
  */
+import { resolveCoachAgentModelConfig } from "../../src/services/coachAgentModelConfig";
 import { AsyncLocalStorage } from "node:async_hooks";
 import fs from "node:fs";
 import path from "node:path";
@@ -204,7 +205,7 @@ async function pool<T>(items: T[], size: number, fn: (item: T) => Promise<void>)
 }
 
 async function main() {
-  const models = (arg("--models") ?? process.env.COACH_AGENT_MODEL ?? "openai/gpt-5.6-luna").split(",").map((m) => m.trim());
+  const models = (arg("--models") ?? resolveCoachAgentModelConfig().model).split(",").map((m) => m.trim());
   const runs = Number(arg("--runs") ?? 1);
   const only = arg("--only")?.split(",");
   const selected = cases.filter((c) => !only || only.includes(c.id));

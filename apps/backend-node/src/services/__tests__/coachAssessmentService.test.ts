@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { format } from "date-fns";
 import { getPreviousCoachWeekBounds } from "../../utils/date";
 import { deriveCoachAttentionItems } from "../coachAttentionService";
@@ -9,12 +9,13 @@ import {
 } from "../coach/assessment/service";
 import { buildRecurrentCoachAssessmentPrompt } from "../coach/assessment/prompt";
 import {
-  DEFAULT_AUTONOMOUS_COACH_AGENT_MODEL,
-  DEFAULT_COACH_AGENT_MODEL,
   KIMI_K3_MODEL,
+  resolveAutonomousCoachAgentModel,
+  resolveCoachAgentModelConfig,
   resolveCoachAgentTemperature,
+  resolveCoachAgentVisionModelConfig,
+  resolveScheduledCoachModel,
 } from "../coachAgentModelConfig";
-import { GPT_56_LUNA_MODEL } from "../aiModelIds";
 import {
   COACH_CONVERSATION_STARTER_IDS,
   getCoachConversationStarter,
@@ -36,11 +37,35 @@ describe("coach conversation starters", () => {
 });
 
 describe("coach model defaults", () => {
-  it("uses GPT-5.6 Luna while preserving Kimi K3's fixed temperature", () => {
-    expect(DEFAULT_COACH_AGENT_MODEL).toBe(GPT_56_LUNA_MODEL);
-    expect(DEFAULT_AUTONOMOUS_COACH_AGENT_MODEL).toBe(GPT_56_LUNA_MODEL);
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it("uses DeepSeek V4.1 Flash 1214 for chat, images, assessments and monitoring", () => {
+    vi.stubEnv("COACH_AGENT_MODEL", undefined);
+    vi.stubEnv("COACH_AGENT_VISION_MODEL", undefined);
+    vi.stubEnv("AUTONOMOUS_COACH_AGENT_MODEL", undefined);
+    vi.stubEnv("SCHEDULED_COACH_MODEL", undefined);
+
+    const model = "deepseek/deepseek-v4.1-flash-1214";
+    expect(resolveCoachAgentModelConfig().model).toBe(model);
+    expect(resolveCoachAgentVisionModelConfig().model).toBe(model);
+    expect(resolveAutonomousCoachAgentModel()).toBe(model);
+    expect(resolveScheduledCoachModel()).toBe(model);
+    expect(resolveCoachAgentTemperature(model)).toBe(0.5);
+  });
+
+  it("keeps model overrides independent and respects Kimi K3's fixed temperature", () => {
+    vi.stubEnv("COACH_AGENT_MODEL", KIMI_K3_MODEL);
+    vi.stubEnv("COACH_AGENT_VISION_MODEL", "test/vision");
+    vi.stubEnv("AUTONOMOUS_COACH_AGENT_MODEL", "test/assessment");
+    vi.stubEnv("SCHEDULED_COACH_MODEL", "test/scheduled");
+
+    expect(resolveCoachAgentModelConfig().model).toBe(KIMI_K3_MODEL);
     expect(resolveCoachAgentTemperature(KIMI_K3_MODEL)).toBeUndefined();
-    expect(resolveCoachAgentTemperature(GPT_56_LUNA_MODEL)).toBe(0.5);
+    expect(resolveCoachAgentVisionModelConfig().model).toBe("test/vision");
+    expect(resolveAutonomousCoachAgentModel()).toBe("test/assessment");
+    expect(resolveScheduledCoachModel()).toBe("test/scheduled");
   });
 });
 

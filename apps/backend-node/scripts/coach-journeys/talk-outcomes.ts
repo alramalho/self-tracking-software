@@ -9,7 +9,7 @@
  * be on screen, ready to accept.
  */
 import { getCoachPersonalityConfig } from "../../src/services/coachPersonalityService";
-import { effortFor, planModel } from "../../src/services/aiModelIds";
+import { structuredCoachReply } from "../../src/services/coach/structuredReply";
 import { gatewayGenerator } from "../../src/services/plan-design/generator";
 import { talkPrompt } from "../../src/services/coach/talk/prompt";
 import { turnSchema } from "../../src/services/coach/talk/schema";
@@ -40,15 +40,13 @@ const cases: { id: string; said: string; want: Want }[] = [
 async function main() {
   const only = process.argv.includes("--only") ? process.argv[process.argv.indexOf("--only") + 1].split(",") : null;
   const coach = getCoachPersonalityConfig("CHAMPION" as never);
-  const model = planModel("quick");
   let failed = 0;
   let spend = 0;
   for (const c of cases.filter((x) => !only || only.includes(x.id))) {
     const turns = [{ say: "What's on your mind?", answer: c.said }];
     const result = (await gatewayGenerator({
       name: "talkTurn",
-      schema: turnSchema,
-      system: talkPrompt(coach.systemPrompt),
+      ...structuredCoachReply(talkPrompt(coach.systemPrompt), turnSchema),
       prompt: JSON.stringify({
         coach: coach.displayName,
         checkIn: { earliestToday: "14:00", latest: "22:00", usual: "20:00" },
@@ -62,8 +60,6 @@ async function main() {
         turns,
         notSure: false,
       }),
-      model,
-      effort: effortFor(model),
     } as never)) as { object: CoachTurn; usage?: { costUsd?: number } };
     spend += result.usage?.costUsd ?? 0;
     const { shown } = settleTurn(result.object, talkRequestSchema.parse({ reason: "talk", turns }), TODAY);

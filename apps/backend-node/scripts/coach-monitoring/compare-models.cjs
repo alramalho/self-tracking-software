@@ -14,8 +14,9 @@ process.env.AI_GATEWAY_API_KEY = key;
 process.env.BRAINTRUST_API_KEY = "";
 process.env.NODE_ENV = "test";
 
+const { DEFAULT_COACH_AGENT_MODEL } = require("../../src/services/coachAgentModelConfig.ts");
 const models = (process.env.COACH_MODELS ||
-  "openai/gpt-6-luna,openai/gpt-5.6-luna,xiaomi/mimo-v2.6-pro,deepseek/deepseek-v4.1-flash").split(",");
+  `openai/gpt-6-luna,openai/gpt-5.6-luna,xiaomi/mimo-v2.6-pro,${DEFAULT_COACH_AGENT_MODEL}`).split(",");
 const reasoning = process.env.COACH_AGENT_REASONING || "low";
 const output = process.env.COACH_OUTPUT || "/private/tmp/tracking-coach-model-comparison.json";
 const redact = (text) => String(text).replaceAll(key, "[REDACTED]");

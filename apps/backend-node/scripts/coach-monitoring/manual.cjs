@@ -13,7 +13,8 @@ process.env.DATABASE_URL = "postgresql://alramalho@127.0.0.1:55432/tracking_foll
 process.env.DIRECT_URL = process.env.DATABASE_URL;
 process.env.NODE_ENV = "test";
 for (const name of ["TELEGRAM_BOT_TOKEN", "TELEGRAM_CHAT_IDS", "BRAINTRUST_API_KEY"]) process.env[name] = "";
-process.env.SCHEDULED_COACH_MODEL ||= process.env.COACH_AGENT_MODEL || "deepseek/deepseek-v4.1-flash";
+const { DEFAULT_COACH_AGENT_MODEL } = require("../../src/services/coachAgentModelConfig.ts");
+process.env.SCHEDULED_COACH_MODEL ||= process.env.COACH_AGENT_MODEL || DEFAULT_COACH_AGENT_MODEL;
 process.env.COACH_AGENT_REASONING = process.env.COACH_AGENT_REASONING || "xhigh";
 const selected = process.env.COACH_CASES?.split(",");
 const snapshots = require("./snapshots.cjs").filter(s => !selected || selected.includes(s.id));
