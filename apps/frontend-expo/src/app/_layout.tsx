@@ -65,6 +65,8 @@ function Routes() {
         <Stack screenOptions={{ headerShown: false }}>
           <Stack.Protected guard={session.isSignedIn}>
             <Stack.Screen name="(tabs)" />
+            <Stack.Screen name="activities" />
+            <Stack.Screen name="add" />
             <Stack.Screen name="plan/[id]" />
             <Stack.Screen name="create-plan" />
             <Stack.Screen name="onboarding" options={{ presentation: "fullScreenModal" }} />

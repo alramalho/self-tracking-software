@@ -8,6 +8,7 @@ export type SettingsView =
   | "integrations"
   | "coach"
   | "experience"
+  | "apiKeys"
   | "appleHealth"
   | "garmin"
   | "privacy"
@@ -77,6 +78,15 @@ export type ProfileField =
   | "description"
   | "reactionEmojis"
   | "delete";
+export interface ApiKeySummary {
+  id: string;
+  label: string | null;
+  createdAt: string;
+  lastUsedAt: string | null;
+}
+export interface CreatedApiKey extends ApiKeySummary {
+  key: string;
+}
 export interface ProfileCardProps {
   name?: string | null;
   username?: string | null;

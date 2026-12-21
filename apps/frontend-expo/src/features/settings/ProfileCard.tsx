@@ -6,9 +6,8 @@ import { PersonAvatar } from "@/features/circles/components";
 import type { ProfileCardProps } from "./types";
 
 /** Top of Settings: who you are and which plan you're on. Opens Account. */
-export function ProfileCard({ name, username, picture, planType, onPress }: ProfileCardProps) {
+export function ProfileCard({ name, username, picture, onPress }: ProfileCardProps) {
   const c = useColors();
-  const plan = (planType || "FREE").charAt(0) + (planType || "FREE").slice(1).toLowerCase();
   return (
     <Pressable
       accessibilityRole="button"
@@ -29,9 +28,11 @@ export function ProfileCard({ name, username, picture, planType, onPress }: Prof
         <Text numberOfLines={1} style={{ color: c.text, fontSize: 18, fontWeight: "600" }}>
           {name || username || "Your account"}
         </Text>
-        <Text numberOfLines={1} style={{ color: c.muted, fontSize: 14 }}>
-          {[username && `@${username}`, `${plan} plan`].filter(Boolean).join(" · ")}
-        </Text>
+        {!!username && (
+          <Text numberOfLines={1} style={{ color: c.muted, fontSize: 14 }}>
+            @{username}
+          </Text>
+        )}
       </View>
       <ChevronRight size={18} color={c.muted} />
     </Pressable>

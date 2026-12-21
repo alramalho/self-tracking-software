@@ -79,7 +79,7 @@ export function CoachItemDrawer({ item, onClose, onCheckIn, hideOpenPlan }: Coac
   };
   const logPlan = (activityId?: string) => {
     onClose();
-    router.push({ pathname: "/(tabs)/add", params: activityId ? { activityId } : {} });
+    router.push({ pathname: "/(tabs)/plans", params: activityId ? { activityId } : {} });
   };
   const openChat = (chatId: string, messageId: string, planId?: string) => {
     onClose();

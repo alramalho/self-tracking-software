@@ -16,7 +16,7 @@ export function useCoachingSwitches(): CoachingSwitches {
   const client = useQueryClient();
   const consent = useAiConsent();
   const state = query.data?.state;
-  const canCoach = !!query.data?.canCoach;
+  const canCoach = true;
   const refresh = () => client.invalidateQueries({ queryKey: ["follow-through"] });
   const master = useMutation({
     mutationFn: (enabled: boolean) => api.post("/follow-through/reach-outs", { enabled }),

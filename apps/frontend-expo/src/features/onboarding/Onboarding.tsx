@@ -609,12 +609,11 @@ export default function Onboarding({
   });
   // The plan's name is the short title from the goal read; their full words stay in the plan's notes.
   const named = { ...state.facts, goal: draft.goal || state.facts.goal };
-  const paid =
-    !!user.data?.planType && user.data.planType !== "FREE" && !preview;
-  // iOS sells coaching through the App Store only (Guideline 3.1.1); web uses Stripe checkout links.
+  const paid = !preview;
+  // Everything is free for now; keep the offer query disabled so onboarding completes directly.
   const offer = useQuery({
     queryKey: ["coaching-offer", appleBilling ? "app-store" : "stripe"],
-    enabled: paywall && state.facts.wantsCoaching && !paid,
+    enabled: false,
     queryFn: async (): Promise<CoachingPlan[]> => {
       if (appleBilling) return loadApplePlans();
       const data = (await api.get<CoachingOffer>("/follow-through/onboarding/offer")).data;

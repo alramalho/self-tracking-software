@@ -1053,6 +1053,238 @@ function buildMcpServer(user: User): McpServer {
     }
   );
 
+  server.registerTool(
+    "list_metrics",
+    {
+      title: "List subjective metrics",
+      description:
+        "List the user's configured daily check-in metrics (e.g. Happiness, Energy, Productivity).",
+    },
+    async () => {
+      const metrics = await prisma.metric.findMany({
+        where: { userId: user.id },
+        orderBy: { createdAt: "asc" },
+        select: { id: true, title: true, emoji: true, createdAt: true },
+      });
+      return textResult({ metrics });
+    }
+  );
+
+  server.registerTool(
+    "get_metric_entries",
+    {
+      title: "Get metric check-in entries",
+      description:
+        "Read the user's recent daily check-in ratings (1–5) and notes. Optional filters: metricId and days (default 30, max 180).",
+      inputSchema: {
+        metricId: z.string().optional(),
+        days: z.number().int().min(1).max(180).optional(),
+      },
+    },
+    async ({ metricId, days }) => {
+      const lookbackDays = days ?? 30;
+      const since = new Date(Date.now() - lookbackDays * 86_400_000);
+      const entries = await prisma.metricEntry.findMany({
+        where: {
+          userId: user.id,
+          ...(metricId ? { metricId } : {}),
+          createdAt: { gte: since },
+        },
+        orderBy: { createdAt: "desc" },
+        select: {
+          id: true,
+          metricId: true,
+          rating: true,
+          description: true,
+          skipped: true,
+          createdAt: true,
+        },
+      });
+      return textResult({
+        days: lookbackDays,
+        count: entries.length,
+        entries: entries.map((e) => ({
+          id: e.id,
+          metricId: e.metricId,
+          rating: e.rating,
+          note: e.description ?? null,
+          skipped: e.skipped,
+          date: e.createdAt.toISOString().slice(0, 10),
+        })),
+      });
+    }
+  );
+
+  server.registerTool(
+    "log_metric_entry",
+    {
+      title: "Log a metric check-in",
+      description:
+        "Record a 1–5 daily check-in rating for one of the user's metrics. Pass metricId (from list_metrics), rating (1–5), optional YYYY-MM-DD date, and optional note.",
+      inputSchema: {
+        metricId: z.string(),
+        rating: z.number().int().min(1).max(5),
+        date: z.string().optional(),
+        note: z.string().max(1000).optional(),
+      },
+    },
+    async ({ metricId, rating, date, note }) => {
+      const metric = await prisma.metric.findFirst({
+        where: { id: metricId, userId: user.id },
+        select: { id: true, title: true, emoji: true },
+      });
+      if (!metric) return errorResult("Metric not found");
+
+      let createdAt: Date;
+      if (date) {
+        const parsed = parseDateOnly(date);
+        if (!parsed) return errorResult("Invalid date. Use YYYY-MM-DD.");
+        createdAt = parsed;
+      } else {
+        const tz = user.timezone || "UTC";
+        const todayStr = format(new TZDate(new Date(), tz), "yyyy-MM-dd");
+        createdAt = parseDateOnly(todayStr)!;
+      }
+
+      const trimmedNote = note?.trim() || undefined;
+      const entry = await prisma.metricEntry.create({
+        data: {
+          userId: user.id,
+          metricId: metric.id,
+          rating,
+          description: trimmedNote,
+          descriptionSkipped: !trimmedNote,
+          skipped: false,
+          createdAt,
+        },
+        select: {
+          id: true,
+          metricId: true,
+          rating: true,
+          description: true,
+          createdAt: true,
+        },
+      });
+      logger.info(
+        `[mcp] user=${user.username} logged metric=${metric.title} rating=${rating}`
+      );
+      return textResult({
+        success: true,
+        metric: { id: metric.id, title: metric.title, emoji: metric.emoji },
+        entry: {
+          id: entry.id,
+          rating: entry.rating,
+          note: entry.description ?? null,
+          date: entry.createdAt.toISOString().slice(0, 10),
+        },
+      });
+    }
+  );
+
+  server.registerTool(
+    "get_self_tracking_summary",
+    {
+      title: "Get self-tracking summary",
+      description:
+        "Returns a compact digest of the user's recent activity pace (times per week) and daily metric averages over the last N days (default 28, max 90).",
+      inputSchema: {
+        days: z.number().int().min(7).max(90).optional(),
+      },
+    },
+    async ({ days }) => {
+      const lookbackDays = days ?? 28;
+      const since = new Date(Date.now() - lookbackDays * 86_400_000);
+      const weeks = lookbackDays / 7;
+
+      const [activities, activityEntries, metrics, metricEntries] =
+        await Promise.all([
+          prisma.activity.findMany({
+            where: { userId: user.id, deletedAt: null },
+            select: { id: true, title: true, emoji: true, measure: true },
+          }),
+          prisma.activityEntry.findMany({
+            where: {
+              userId: user.id,
+              deletedAt: null,
+              datetime: { gte: since },
+            },
+            select: { activityId: true, datetime: true, quantity: true },
+          }),
+          prisma.metric.findMany({
+            where: { userId: user.id },
+            select: { id: true, title: true, emoji: true },
+          }),
+          prisma.metricEntry.findMany({
+            where: {
+              userId: user.id,
+              skipped: false,
+              createdAt: { gte: since },
+            },
+            select: { metricId: true, rating: true, createdAt: true },
+          }),
+        ]);
+
+      const activityDaysById = new Map<string, Set<string>>();
+      const activityTotalsById = new Map<string, number>();
+      for (const entry of activityEntries) {
+        if (!entry.activityId) continue;
+        const day = entry.datetime.toISOString().slice(0, 10);
+        const set = activityDaysById.get(entry.activityId) ?? new Set<string>();
+        set.add(day);
+        activityDaysById.set(entry.activityId, set);
+        activityTotalsById.set(
+          entry.activityId,
+          (activityTotalsById.get(entry.activityId) ?? 0) + (entry.quantity ?? 0)
+        );
+      }
+
+      const activitySummary = activities
+        .map((activity) => {
+          const activeDays = activityDaysById.get(activity.id)?.size ?? 0;
+          return {
+            id: activity.id,
+            title: activity.title,
+            emoji: activity.emoji,
+            measure: activity.measure,
+            activeDays,
+            timesPerWeek: Number((activeDays / weeks).toFixed(1)),
+            totalQuantity: activityTotalsById.get(activity.id) ?? 0,
+          };
+        })
+        .filter((item) => item.activeDays > 0)
+        .sort((a, b) => b.activeDays - a.activeDays);
+
+      const metricSummary = metrics.map((metric) => {
+        const rows = metricEntries.filter(
+          (entry) =>
+            entry.metricId === metric.id &&
+            entry.rating >= 1 &&
+            entry.rating <= 5
+        );
+        const avg = rows.length
+          ? Number(
+              (
+                rows.reduce((sum, r) => sum + r.rating, 0) / rows.length
+              ).toFixed(2)
+            )
+          : null;
+        return {
+          id: metric.id,
+          title: metric.title,
+          emoji: metric.emoji,
+          checkIns: rows.length,
+          averageRating: avg,
+        };
+      });
+
+      return textResult({
+        windowDays: lookbackDays,
+        activities: activitySummary,
+        metrics: metricSummary,
+      });
+    }
+  );
+
   return server;
 }
 

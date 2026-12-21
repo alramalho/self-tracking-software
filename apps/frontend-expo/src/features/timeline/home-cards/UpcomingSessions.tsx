@@ -66,7 +66,7 @@ export function UpcomingSessions({ plans, entries }: UpcomingSessionsProps) {
           weekCount={1}
           onLog={(activityId, date) =>
             router.push({
-              pathname: "/(tabs)/add",
+              pathname: "/(tabs)/plans",
               params: { activityId, date: date.toISOString() },
             })
           }

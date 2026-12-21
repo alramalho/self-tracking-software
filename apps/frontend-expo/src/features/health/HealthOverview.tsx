@@ -1,14 +1,14 @@
 import { router } from "expo-router";
-import { Activity, HeartPulse, Wind, Droplets } from "lucide-react-native";
-import { format, parseISO } from "date-fns";
-import { Pressable, View } from "react-native";
+import { Platform, Pressable, View } from "react-native";
+import { ChevronRight } from "lucide-react-native";
 
-import { Copy, Heading, Status, s, useColors } from "@/components/ui";
+import { Button, Copy, Heading, Panel, Status, useColors } from "@/components/ui";
 import { Text } from "@/components/typography/Text";
 
 import { useHealth } from "./HealthProvider";
 import { useHealthDailyMetrics } from "./queries";
 import { SleepMetric } from "./sleep/SleepMetric";
+import { AppleLogoIcon } from "./HealthScreen";
 import {
   baselineAverage,
   formatBaseline,
@@ -20,24 +20,14 @@ import {
 } from "./daily-model";
 import type { HealthOverviewMetric } from "./daily-types";
 
-const icons: Record<HealthOverviewMetric, typeof Activity> = {
-  resting_heart_rate: HeartPulse,
-  heart_rate_variability_sdnn: Activity,
-  respiratory_rate: Wind,
-  oxygen_saturation: Droplets,
+const vitalColors: Record<HealthOverviewMetric, string> = {
+  resting_heart_rate: "#f43f5e",
+  heart_rate_variability_sdnn: "#10b981",
+  respiratory_rate: "#38bdf8",
+  oxygen_saturation: "#3b82f6",
 };
 
-function dateLabel(value: string | undefined): string {
-  if (!value) return "Latest reading";
-  try {
-    return format(parseISO(value), "MMM d");
-  } catch {
-    return "Latest reading";
-  }
-}
-
-function VitalSparkline({ values }: { values: number[] }) {
-  const c = useColors();
+function VitalSparkline({ values, color }: { values: number[]; color: string }) {
   const max = Math.max(...values, 1);
   const min = Math.min(...values, 0);
   const span = Math.max(max - min, 1);
@@ -49,8 +39,8 @@ function VitalSparkline({ values }: { values: number[] }) {
         flexDirection: "row",
         alignItems: "flex-end",
         gap: 3,
-        height: 28,
-        width: 58,
+        height: 24,
+        width: 52,
       }}
     >
       {values.map((value, index) => (
@@ -59,9 +49,9 @@ function VitalSparkline({ values }: { values: number[] }) {
           style={{
             flex: 1,
             minHeight: 3,
-            height: 5 + ((value - min) / span) * 20,
+            height: 5 + ((value - min) / span) * 18,
             borderRadius: 3,
-            backgroundColor: c.accent,
+            backgroundColor: color,
             opacity: index === values.length - 1 ? 1 : 0.4,
           }}
         />
@@ -70,7 +60,7 @@ function VitalSparkline({ values }: { values: number[] }) {
   );
 }
 
-function VitalRow({
+function VitalTile({
   metric,
   records,
 }: {
@@ -78,57 +68,72 @@ function VitalRow({
   records: ReturnType<typeof recordsForMetric>;
 }) {
   const c = useColors();
-  const Icon = icons[metric.metric];
+  const accent = vitalColors[metric.metric];
   const latest = latestRecord(records, metric.metric);
   const baseline = baselineAverage(records, metric.metric);
   const values = sparkValues(records, metric.metric);
+  const formatted = formatVitalValue(latest);
+
   return (
-    <View
-      accessible
-      accessibilityLabel={`${metric.label}, ${formatVitalValue(latest)}`}
-      style={{
-        flexDirection: "row",
-        alignItems: "center",
-        gap: 12,
-        minHeight: 72,
-        paddingVertical: 12,
-      }}
-    >
+    <Panel style={{ width: "48.3%", padding: 13, borderRadius: 18 }}>
       <View
-        style={{
-          width: 38,
-          height: 38,
-          borderRadius: 19,
-          alignItems: "center",
-          justifyContent: "center",
-          backgroundColor: c.soft,
-        }}
+        accessible
+        accessibilityLabel={`${metric.label}, ${formatted}`}
+        style={{ gap: 8 }}
       >
-        <Icon size={19} color={c.muted} strokeWidth={1.8} />
-      </View>
-      <View style={{ flex: 1, gap: 3 }}>
-        <Text style={{ color: c.text, fontSize: 15, fontWeight: "600" }}>
-          {metric.label}
+        <View
+          style={{
+            flexDirection: "row",
+            alignItems: "center",
+            justifyContent: "space-between",
+            gap: 6,
+          }}
+        >
+          <Text
+            numberOfLines={1}
+            style={{ flex: 1, color: c.muted, fontSize: 12, fontWeight: "600" }}
+          >
+            {metric.label}
+          </Text>
+          <View
+            style={{
+              width: 7,
+              height: 7,
+              borderRadius: 4,
+              backgroundColor: accent,
+            }}
+          />
+        </View>
+
+        <Text
+          style={{
+            color: c.text,
+            fontSize: 22,
+            fontWeight: "700",
+            fontVariant: ["tabular-nums"],
+          }}
+        >
+          {formatted}
         </Text>
-        <Text style={{ color: c.muted, fontSize: 12 }}>
-          {latest
-            ? `${dateLabel(latest.localDate)} · ${formatBaseline(latest, baseline)}`
-            : "Waiting for a reading"}
-        </Text>
+
+        <View
+          style={{
+            flexDirection: "row",
+            alignItems: "flex-end",
+            justifyContent: "space-between",
+            gap: 6,
+          }}
+        >
+          <Text
+            numberOfLines={1}
+            style={{ flex: 1, color: c.muted, fontSize: 11 }}
+          >
+            {latest ? formatBaseline(latest, baseline) : "Waiting"}
+          </Text>
+          {values.length > 1 && <VitalSparkline values={values} color={accent} />}
+        </View>
       </View>
-      {values.length > 1 && <VitalSparkline values={values} />}
-      <Text
-        style={{
-          color: c.text,
-          fontSize: 16,
-          fontWeight: "600",
-          minWidth: 62,
-          textAlign: "right",
-        }}
-      >
-        {formatVitalValue(latest)}
-      </Text>
-    </View>
+    </Panel>
   );
 }
 
@@ -137,72 +142,151 @@ export function HealthOverview() {
   const c = useColors();
   const daily = useHealthDailyMetrics();
   const records = daily.data?.metrics ?? [];
-  const hasImportedData = !!health.status?.importStats.dailyMetricCount;
+  const hasImportedData =
+    !!health.status?.importStats.dailyMetricCount ||
+    !!health.status?.importStats.sleepSampleCount ||
+    !!health.status?.importStats.workoutCount ||
+    !!health.garmin.status?.importStats.dailyMetricCount ||
+    !!health.garmin.status?.importStats.sleepSampleCount ||
+    !!health.garmin.status?.importStats.workoutCount;
+  const connected =
+    health.enabled ||
+    !!health.status?.connected ||
+    !!health.garmin.status?.connected ||
+    hasImportedData;
   const source =
     records.find((record) => record.sourceName)?.sourceName ??
-    "Connected health data";
+    (health.garmin.status?.connected && !health.status?.connected
+      ? "Garmin Connect"
+      : "Apple Health");
+
+  if (!connected && !records.length) {
+    return (
+      <View style={{ gap: 10 }} testID="metrics-health-view">
+        <Heading>Body & Sleep</Heading>
+        <Panel style={{ padding: 16, borderRadius: 20, gap: 14 }}>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 14 }}>
+            <AppleLogoIcon size={32} />
+            <View style={{ flex: 1, gap: 3 }}>
+              <Text style={{ color: c.text, fontSize: 16, fontWeight: "700" }}>
+                Connect Apple Health
+              </Text>
+              <Text style={{ color: c.muted, fontSize: 13, lineHeight: 18 }}>
+                Bring in Sleep Score, HRV, Resting HR and workouts automatically
+                into your metrics.
+              </Text>
+            </View>
+          </View>
+          <Status error={health.error} />
+          <Button
+            busy={health.busy}
+            onPress={() => {
+              if (Platform.OS === "ios" && health.available) {
+                void health.connect();
+              } else {
+                router.push("/health");
+              }
+            }}
+          >
+            Connect Apple Health
+          </Button>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Connect Garmin or manage health sources"
+            onPress={() => router.push("/health")}
+            style={{
+              flexDirection: "row",
+              alignItems: "center",
+              justifyContent: "space-between",
+              paddingTop: 10,
+              borderTopWidth: 1,
+              borderTopColor: c.border,
+            }}
+          >
+            <Text style={{ color: c.muted, fontSize: 13 }}>
+              Using Garmin or want details?
+            </Text>
+            <Text style={{ color: c.accent, fontSize: 13, fontWeight: "600" }}>
+              Manage ›
+            </Text>
+          </Pressable>
+        </Panel>
+      </View>
+    );
+  }
 
   return (
-    <View style={{ gap: 18 }} testID="metrics-health-view">
-      <Copy muted>Sleep and vital trends from your connected health data.</Copy>
-      <SleepMetric />
-      <View style={{ gap: 8 }}>
-        <View style={s.row}>
-          <View style={{ flex: 1 }}>
-            <Heading>Vitals</Heading>
-          </View>
-          <Copy muted>Last 14 days</Copy>
-        </View>
-        <View testID="health-vitals" style={{ paddingHorizontal: 2 }}>
-          {HEALTH_VITALS.map((metric, index) => (
-            <View
-              key={metric.metric}
-              style={{
-                borderTopWidth: index ? 1 : 0,
-                borderTopColor: c.border,
-              }}
-            >
-              <VitalRow metric={metric} records={records} />
-            </View>
-          ))}
-          {daily.isPending && <Status loading />}
-          {!daily.isPending && !daily.error && !records.length && (
-            <View style={{ paddingTop: 10, gap: 8 }}>
-              <Copy muted>
-                {health.status?.connected ||
-                hasImportedData ||
-                health.garmin.status?.connected
-                  ? "No vital readings have arrived yet. Try syncing your connected health source again."
-                  : `Connect Apple Health${health.garmin.status?.available ? " or Garmin Connect" : ""} to see your resting heart rate, HRV and respiratory trends here.`}
-              </Copy>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Manage health data"
-                onPress={() => router.push("/health")}
-              >
-                <Text style={{ color: c.accent, fontWeight: "600" }}>
-                  Manage health data
-                </Text>
-              </Pressable>
-            </View>
-          )}
-          {!!daily.error && (
-            <View style={{ paddingTop: 10, gap: 8 }}>
-              <Copy muted>Vitals are temporarily unavailable.</Copy>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Retry loading vitals"
-                onPress={() => void daily.refetch()}
-              >
-                <Text style={{ color: c.accent, fontWeight: "600" }}>
-                  Try again
-                </Text>
-              </Pressable>
-            </View>
-          )}
-        </View>
-        {!!records.length && <Copy muted>{source} · Private to you</Copy>}
+    <View style={{ gap: 14 }} testID="metrics-health-view">
+      <View
+        style={{
+          flexDirection: "row",
+          alignItems: "center",
+          justifyContent: "space-between",
+        }}
+      >
+        <Heading>Body & Sleep</Heading>
+        <Copy muted>{source}</Copy>
       </View>
+
+      <SleepMetric />
+
+      <View
+        testID="health-vitals"
+        style={{
+          flexDirection: "row",
+          flexWrap: "wrap",
+          justifyContent: "space-between",
+          rowGap: 10,
+        }}
+      >
+        {HEALTH_VITALS.map((metric) => (
+          <VitalTile key={metric.metric} metric={metric} records={records} />
+        ))}
+      </View>
+
+      {daily.isPending && <Status loading />}
+      {!!daily.error && (
+        <View style={{ gap: 8 }}>
+          <Copy muted>Vitals are temporarily unavailable.</Copy>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Retry loading vitals"
+            onPress={() => void daily.refetch()}
+          >
+            <Text style={{ color: c.accent, fontWeight: "600" }}>
+              Try again
+            </Text>
+          </Pressable>
+        </View>
+      )}
+
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="Manage health data"
+        onPress={() => router.push("/health")}
+        style={({ pressed }) => ({
+          flexDirection: "row",
+          alignItems: "center",
+          justifyContent: "space-between",
+          paddingVertical: 12,
+          paddingHorizontal: 14,
+          borderRadius: 14,
+          borderWidth: 1,
+          borderColor: c.border,
+          backgroundColor: c.card,
+          opacity: pressed ? 0.72 : 1,
+        })}
+      >
+        <Text style={{ color: c.muted, fontSize: 13 }}>
+          {source} & Garmin · Private to you
+        </Text>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 2 }}>
+          <Text style={{ color: c.accent, fontSize: 13, fontWeight: "600" }}>
+            Manage
+          </Text>
+          <ChevronRight size={15} color={c.accent} />
+        </View>
+      </Pressable>
     </View>
   );
 }

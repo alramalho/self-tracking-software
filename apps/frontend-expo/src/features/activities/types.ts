@@ -1,4 +1,15 @@
-import type { Activity } from "@/core/types";
+import type { Activity, ActivityEntry } from "@/core/types";
+export interface LogScreenProps {
+  showBack?: boolean;
+}
+export interface RecentActivitiesRailProps {
+  activities: Activity[];
+  entries: ActivityEntry[];
+  onSelect: (activity: Activity) => void;
+  onEdit: (activity: Activity) => void;
+  onCreate: () => void;
+  onSeeAll: () => void;
+}
 export interface LoggerProps {
   activity: Activity;
   initialDate?: Date;

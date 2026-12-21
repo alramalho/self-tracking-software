@@ -1,12 +1,21 @@
 import { useState } from "react";
 import { Image, Pressable, Switch, View } from "react-native";
 import { router } from "expo-router";
-import { ChevronRight, CircleX, Clock, CloudOff, TriangleAlert } from "lucide-react-native";
-import { formatDistanceToNowStrict } from "date-fns";
+import { useQuery } from "@tanstack/react-query";
+import {
+  ChevronRight,
+  CircleX,
+  Clock,
+  CloudOff,
+  Terminal,
+  TriangleAlert,
+} from "lucide-react-native";
+import { formatDistanceToNow, formatDistanceToNowStrict } from "date-fns";
 import { planWeekStatus } from "@tsw/prisma/follow-through/pace";
 import { isReprocessingActive } from "@tsw/prisma/follow-through/coach-inbox";
 import { Text } from "@/components/typography/Text";
-import { Button, Panel, Screen, Status, useColors } from "@/components/ui";
+import { Button, Copy, Panel, Screen, Sheet, Status, useColors } from "@/components/ui";
+import { api } from "@/data/api";
 import { useCurrentUser, useEntries, usePlans } from "@/data/queries";
 import { useRefresh } from "@/data/useRefresh";
 import { useFollowThrough } from "@/features/follow-through/api";
@@ -17,6 +26,8 @@ import { MetricLogger } from "@/features/metrics/MetricLogger";
 import { VoiceLogDrawer } from "@/features/voice-log/VoiceLogDrawer";
 import { VoiceMicButton } from "@/features/voice-log/VoiceMicButton";
 import { usePendingVoiceLog } from "@/features/voice-log/usePendingVoiceLog";
+import { ApiKeys } from "@/features/settings/ApiKeys";
+import type { ApiKeySummary } from "@/features/settings/types";
 import { coachAvatar } from "./avatar";
 import { upcomingTitle } from "./model";
 import { CoachFireRow } from "./CoachFireRow";
@@ -25,7 +36,6 @@ import { CoachSettings } from "./CoachSettings";
 import { CoachItemDrawer } from "./inbox/CoachItemDrawer";
 import { useCoachInbox } from "./inbox/useCoachInbox";
 import { useCoachingSwitches } from "./useCoaching";
-import { appleBilling } from "@/features/billing/apple";
 import type { CoachItem, CoachRowProps, SectionLabelProps, UpcomingRowProps } from "./types";
 
 function SectionLabel({ children }: SectionLabelProps) {
@@ -120,7 +130,20 @@ export default function CoachScreen() {
   const [open, setOpen] = useState<CoachItem>();
   const [checkIn, setCheckIn] = useState(false);
   const [settings, setSettings] = useState(false);
+  const [mcpOpen, setMcpOpen] = useState(false);
   const [voiceLogOpen, setVoiceLogOpen] = useState(false);
+  const apiKeys = useQuery({
+    queryKey: ["api-keys"],
+    enabled: !isOffline,
+    queryFn: async () =>
+      (await api.get<{ keys: ApiKeySummary[] }>("/api-keys")).data.keys,
+  });
+  const latestUsedKey = [...(apiKeys.data ?? [])]
+    .filter((key) => !!key.lastUsedAt)
+    .sort(
+      (a, b) =>
+        new Date(b.lastUsedAt!).getTime() - new Date(a.lastUsedAt!).getTime(),
+    )[0];
   const pendingVoice = usePendingVoiceLog();
   const unavailableDays = followThrough.data?.state.unavailableDays;
   const reprocessing = followThrough.data?.state.monitoring?.reprocessing;
@@ -199,31 +222,17 @@ export default function CoachScreen() {
               <View style={{ flex: 1, gap: 2 }}>
                 <Text style={{ color: c.text, fontSize: 15, fontWeight: "600" }}>Coaching</Text>
                 <Text style={{ color: c.muted, fontSize: 13 }}>
-                  {coaching.canCoach || !coaching.ready
-                    ? "Check-ins when a plan needs you"
-                    : "Coaching comes with Plus"}
+                  Check-ins when a plan needs you
                 </Text>
               </View>
-              {/* Free accounts can start coaching here any time (iOS sells it through the App Store). */}
-              {coaching.ready && !coaching.canCoach && appleBilling ? (
-                <Pressable
-                  testID="coach-get-plus"
-                  accessibilityRole="button"
-                  onPress={() => router.push("/coaching" as never)}
-                  style={({ pressed }) => ({ backgroundColor: c.accent, borderRadius: 999, paddingHorizontal: 14, paddingVertical: 7, opacity: pressed ? 0.7 : 1 })}
-                >
-                  <Text style={{ color: "white", fontSize: 14, fontWeight: "600" }}>See plans</Text>
-                </Pressable>
-              ) : (
-                <Switch
-                  testID="coach-master-switch"
-                  accessibilityLabel="Coaching for all plans"
-                  value={coaching.canCoach && coaching.master}
-                  disabled={!coaching.ready || !coaching.canCoach || coaching.busy}
-                  onValueChange={coaching.setMaster}
-                  trackColor={{ true: c.accent }}
-                />
-              )}
+              <Switch
+                testID="coach-master-switch"
+                accessibilityLabel="Coaching for all plans"
+                value={coaching.master}
+                disabled={!coaching.ready || coaching.busy}
+                onValueChange={coaching.setMaster}
+                trackColor={{ true: c.accent }}
+              />
             </View>
           </Panel>
         </>
@@ -307,9 +316,124 @@ export default function CoachScreen() {
         );
       })}
       <Status error={coaching.error} />
+
+      {!isOffline && (
+        <>
+          <SectionLabel>External AI</SectionLabel>
+          <Panel
+            testID="coach-mcp-card"
+            style={{ padding: 16, borderRadius: 18, gap: 12 }}
+          >
+            <View
+              style={{
+                flexDirection: "row",
+                alignItems: "center",
+                justifyContent: "space-between",
+                gap: 10,
+              }}
+            >
+              <View
+                style={{
+                  flexDirection: "row",
+                  alignItems: "center",
+                  gap: 12,
+                  flex: 1,
+                }}
+              >
+                <Terminal size={24} color={c.text} strokeWidth={1.8} />
+                <View style={{ flex: 1, gap: 2 }}>
+                  <Text
+                    style={{ color: c.text, fontSize: 15, fontWeight: "700" }}
+                  >
+                    Bring Your Own Coach
+                  </Text>
+                  <Text style={{ color: c.muted, fontSize: 12 }}>
+                    Connect Claude, ChatGPT or your own AI via MCP
+                  </Text>
+                </View>
+              </View>
+              <Text
+                style={{
+                  fontSize: 11,
+                  fontWeight: "600",
+                  paddingHorizontal: 9,
+                  paddingVertical: 3,
+                  borderRadius: 12,
+                  overflow: "hidden",
+                  backgroundColor: latestUsedKey ? "#22c55e22" : c.soft,
+                  color: latestUsedKey ? "#22c55e" : c.muted,
+                }}
+              >
+                {latestUsedKey ? "Connected" : "MCP"}
+              </Text>
+            </View>
+
+            <Copy muted>
+              Expose your activities, metrics, check-ins and plans over MCP so
+              any AI agent can coach you with your real self-tracking data.
+            </Copy>
+
+            {latestUsedKey && (
+              <View
+                style={{
+                  backgroundColor: c.soft,
+                  borderRadius: 12,
+                  paddingVertical: 10,
+                  paddingHorizontal: 12,
+                  flexDirection: "row",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                }}
+              >
+                <View style={{ gap: 2 }}>
+                  <Text
+                    style={{ color: c.text, fontSize: 14, fontWeight: "600" }}
+                  >
+                    {latestUsedKey.label || "API Key"}
+                  </Text>
+                  <Text style={{ color: c.muted, fontSize: 12 }}>
+                    Last used{" "}
+                    {formatDistanceToNow(new Date(latestUsedKey.lastUsedAt!), {
+                      addSuffix: true,
+                    })}
+                  </Text>
+                </View>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Manage MCP keys"
+                  onPress={() => setMcpOpen(true)}
+                >
+                  <Text
+                    style={{ color: c.accent, fontSize: 13, fontWeight: "600" }}
+                  >
+                    Manage ›
+                  </Text>
+                </Pressable>
+              </View>
+            )}
+
+            <Button
+              secondary={!!latestUsedKey}
+              onPress={() => setMcpOpen(true)}
+            >
+              {latestUsedKey
+                ? "API Keys & Setup Prompt"
+                : "Connect Your AI (MCP)"}
+            </Button>
+          </Panel>
+        </>
+      )}
+
       <CoachItemDrawer item={open} onClose={() => setOpen(undefined)} onCheckIn={() => setCheckIn(true)} />
       {checkIn && <MetricLogger onClose={() => setCheckIn(false)} />}
       <CoachSettings visible={settings} onClose={() => setSettings(false)} />
+      <Sheet
+        visible={mcpOpen}
+        title="Bring Your Own Coach (MCP)"
+        onClose={() => setMcpOpen(false)}
+      >
+        <ApiKeys />
+      </Sheet>
       {coaching.consentSheet}
     </Screen>
     <VoiceMicButton pending={!!pendingVoice.draft} onPress={() => setVoiceLogOpen(true)} />

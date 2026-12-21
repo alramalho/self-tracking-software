@@ -126,7 +126,6 @@ function LoggerFlow({ activity, initialDate, initialQuantity, onLogged, onClose 
     else afterShared();
   }
   function afterShared() {
-    const isPaid = user.data?.planType && user.data.planType !== "FREE";
     const inPlan = plans.data?.some(
       (p) =>
         !p.archivedAt &&
@@ -134,9 +133,7 @@ function LoggerFlow({ activity, initialDate, initialQuantity, onLogged, onClose 
         p.activities.some((a) => a.id === activity.id),
     );
     setStep(
-      isPaid &&
-        inPlan &&
-        differenceInHours(new Date(), parseLocalDate(date)) < 48
+      inPlan && differenceInHours(new Date(), parseLocalDate(date)) < 48
         ? "difficulty"
         : nextMetricStep(),
     );

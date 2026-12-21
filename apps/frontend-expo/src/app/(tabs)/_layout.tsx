@@ -21,12 +21,15 @@ export default function TabsLayout() {
         <NativeTabs.Trigger.Label>Home</NativeTabs.Trigger.Label>
       </NativeTabs.Trigger>
       <NativeTabs.Trigger name="plans">
-        <NativeTabs.Trigger.Icon sf="target" md="flag" />
-        <NativeTabs.Trigger.Label>Plans</NativeTabs.Trigger.Label>
+        <NativeTabs.Trigger.Icon
+          sf={{ default: "plus.circle", selected: "plus.circle.fill" }}
+          md="add_circle"
+        />
+        <NativeTabs.Trigger.Label>Track</NativeTabs.Trigger.Label>
       </NativeTabs.Trigger>
-      <NativeTabs.Trigger name="add">
-        <NativeTabs.Trigger.Icon sf="plus.circle.fill" md="add_circle" />
-        <NativeTabs.Trigger.Label>Add</NativeTabs.Trigger.Label>
+      <NativeTabs.Trigger name="metrics">
+        <NativeTabs.Trigger.Icon sf="waveform.path.ecg" md="monitoring" />
+        <NativeTabs.Trigger.Label>Metrics</NativeTabs.Trigger.Label>
       </NativeTabs.Trigger>
       <NativeTabs.Trigger name="coach">
         {/* The coach's own face, not a symbol: the tab is where the coach steps in. */}

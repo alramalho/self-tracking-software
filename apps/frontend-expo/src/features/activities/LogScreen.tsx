@@ -1,12 +1,13 @@
 import { radii } from "@/components/radii";
 import { useRefresh } from "@/data/useRefresh";
-import { Pencil, Plus } from "lucide-react-native";
+import { ChevronLeft, Pencil, Plus } from "lucide-react-native";
 import { useEffect, useMemo, useState } from "react";
 import { Pressable, View, useWindowDimensions } from "react-native";
 import { Text } from "@/components/typography/Text";
 import { useLocalSearchParams, router } from "expo-router";
 import { useActivities, useEntries } from "@/data/queries";
-import { Screen, Status, useColors } from "@/components/ui";
+import { IconButton, Screen, Status, useColors } from "@/components/ui";
+import { goBack } from "@/core/navigation";
 import type { Activity } from "@/core/types";
 import { Logger } from "./Logger";
 import { ActivityEditor } from "./ActivityEditor";
@@ -15,7 +16,9 @@ import { VoiceMicButton } from "@/features/voice-log/VoiceMicButton";
 import { usePendingVoiceLog } from "@/features/voice-log/usePendingVoiceLog";
 import { OfflineBanner } from "@/features/offline/OfflineBanner";
 import { OfflineStatus } from "@/features/offline/OfflineStatus";
-export default function LogScreen() {
+import { sortActivitiesByRecency } from "./recency";
+import type { LogScreenProps } from "./types";
+export default function LogScreen({ showBack = false }: LogScreenProps = {}) {
   const activities = useActivities();
   const entries = useEntries();
   const c = useColors();
@@ -36,20 +39,22 @@ export default function LogScreen() {
       setSelected(activities.data.find((a) => a.id === activityId));
     }
   }, [activityId, activities.data]);
-  const sorted = useMemo(() => {
-    const counts = new Map<string, number>();
-    entries.data
-      ?.filter((e) => !e.deletedAt && e.activityId)
-      .forEach((e) =>
-        counts.set(e.activityId!, (counts.get(e.activityId!) ?? 0) + 1),
-      );
-    return [...(activities.data ?? [])]
-      .filter((a) => !a.deletedAt)
-      .sort((a, b) => (counts.get(b.id) ?? 0) - (counts.get(a.id) ?? 0));
-  }, [activities.data, entries.data]);
+  const sorted = useMemo(
+    () => sortActivitiesByRecency(activities.data ?? [], entries.data ?? []),
+    [activities.data, entries.data],
+  );
   return (
     <View style={{ flex: 1 }}>
-    <Screen onRefresh={refresh} refreshing={refreshing}>
+    <Screen
+      title={showBack ? "Activities" : undefined}
+      leading={
+        showBack ? (
+          <IconButton label="Back" icon={ChevronLeft} onPress={goBack} />
+        ) : undefined
+      }
+      onRefresh={refresh}
+      refreshing={refreshing}
+    >
       <OfflineBanner message="Offline · logs save on this phone and sync later" />
       <Status
         loading={activities.isPending}

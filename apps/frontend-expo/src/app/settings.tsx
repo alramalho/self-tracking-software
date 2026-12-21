@@ -55,6 +55,7 @@ import {
   HealthContent,
 } from "@/features/health/HealthScreen";
 import { CoachProfile } from "@/features/settings/CoachProfile";
+import { ApiKeys } from "@/features/settings/ApiKeys";
 import type { SettingsView } from "@/features/settings/types";
 import {
   BlockedPeople,
@@ -73,6 +74,7 @@ const titles: Record<SettingsView, string> = {
   integrations: "Integrations",
   coach: "Coach profile",
   experience: "Preview onboarding",
+  apiKeys: "Bring Your Own Coach",
   appleHealth: "Apple Health",
   garmin: "Garmin Connect",
   privacy: "Privacy & safety",
@@ -81,6 +83,7 @@ const titles: Record<SettingsView, string> = {
 // Where "Back" goes from each screen; anything not listed returns to Settings.
 const parents: Partial<Record<SettingsView, SettingsView>> = {
   accounts: "profile",
+  apiKeys: "integrations",
   appleHealth: "integrations",
   garmin: "integrations",
   blocked: "privacy",
@@ -379,8 +382,16 @@ export default function Settings() {
               onPress={() => setView("garmin")}
             />
             )}
+            <SettingsCard
+              icon={KeyRound}
+              title="Bring Your Own Coach (MCP)"
+              description="Connect Claude, ChatGPT, or another AI over MCP."
+              trailing={<ChevronRight size={20} color={c.muted} />}
+              onPress={() => setView("apiKeys")}
+            />
           </>
         )}
+        {view === "apiKeys" && <ApiKeys />}
         {view === "appleHealth" && <HealthContent showGarmin={false} />}
         {view === "garmin" && <GarminContent />}
         {view === "coach" && <CoachProfile />}

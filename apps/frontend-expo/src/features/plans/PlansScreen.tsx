@@ -2,7 +2,7 @@ import { Reveal } from "@/components/reveal/Reveal";
 import { useRefresh } from "@/data/useRefresh";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/data/api";
-import type { Plan } from "@/core/types";
+import type { Activity, Plan } from "@/core/types";
 import type { PlanOrderChange } from "./types";
 import { PlanTile } from "./PlanTile";
 import { reorderVisiblePlans } from "./reorder";
@@ -12,24 +12,48 @@ import { Text } from "@/components/typography/Text";
 import { router, useLocalSearchParams } from "expo-router";
 import { planWeekStatus } from "@tsw/prisma/follow-through/pace";
 import { Copy, Screen, Status, useColors } from "@/components/ui";
-import { useCurrentUser, usePlans, useEntries } from "@/data/queries";
+import { useActivities, useEntries, usePlans } from "@/data/queries";
 import { useFollowThrough } from "@/features/follow-through/api";
 import { OfflineBanner } from "@/features/offline/OfflineBanner";
+import { OfflineStatus } from "@/features/offline/OfflineStatus";
+import { RecentActivitiesRail } from "@/features/activities/RecentActivitiesRail";
+import { Logger } from "@/features/activities/Logger";
+import { ActivityEditor } from "@/features/activities/ActivityEditor";
+import { VoiceLogDrawer } from "@/features/voice-log/VoiceLogDrawer";
+import { VoiceMicButton } from "@/features/voice-log/VoiceMicButton";
+import { usePendingVoiceLog } from "@/features/voice-log/usePendingVoiceLog";
 import { PlanCard } from "./PlanCard";
+
 export default function PlansScreen() {
   const plans = usePlans();
+  const activities = useActivities();
   const client = useQueryClient();
   const entries = useEntries();
-  const user = useCurrentUser();
   const unavailableDays = useFollowThrough().data?.state.unavailableDays;
-  const { selectedPlan } = useLocalSearchParams<{ selectedPlan?: string }>();
+  const pendingVoice = usePendingVoiceLog();
+  const { selectedPlan, activityId, date } = useLocalSearchParams<{
+    selectedPlan?: string;
+    activityId?: string;
+    date?: string;
+  }>();
   const [selected, setSelected] = useState<string | undefined>(selectedPlan);
+  const [loggingActivity, setLoggingActivity] = useState<Activity>();
+  const [editingActivity, setEditingActivity] = useState<Activity | null>();
+  const [voiceLogOpen, setVoiceLogOpen] = useState(false);
+
   useEffect(() => {
     if (selectedPlan) setSelected(selectedPlan);
   }, [selectedPlan]);
+  useEffect(() => {
+    if (!activityId || !activities.data) return;
+    const found = activities.data.find((a) => a.id === activityId);
+    if (found) setLoggingActivity(found);
+  }, [activityId, activities.data]);
+
   const [old, setOld] = useState(false);
   const c = useColors();
   const { refresh, refreshing } = useRefresh(
+    "activities",
     "plans",
     "follow-through",
     "activity-entries",
@@ -77,88 +101,167 @@ export default function PlansScreen() {
   };
   const tileSize = (Math.min(width, maxWidth) - 32 - (columns - 1) * 12) / columns;
   const plan = sorted.find((p) => p.id === selected) ?? visible[0];
+
   return (
-    <Screen
-      testID="plans-screen"
-      title="Plans"
-      onRefresh={refresh}
-      refreshing={refreshing}
-    >
-      <OfflineBanner />
-      <Status
-        loading={plans.isPending}
-        error={!plans.data?.length ? plans.error : undefined}
-        retry={() => void plans.refetch()}
-      />
-      <>
-          <Reveal
-            id="plans-selector"
-            delay={50}
-            style={{ flexDirection: "row", flexWrap: "wrap", gap: 12 }}
-          >
-            {visible.map((p, index) => (
-              <PlanTile
-                key={p.id}
-                plan={p}
-                weekStatus={planWeekStatus({ plan: p, entries: entries.data ?? [], unavailableDays }).status}
-                index={index}
-                count={visible.length}
-                columns={columns}
-                size={tileSize}
-                selected={p.id === plan?.id}
-                disabled={reorder.isPending}
-                onSelect={() => setSelected(p.id)}
-                onMove={(targetIndex) => move({ id: p.id, targetIndex })}
-              />
-            ))}
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Create New Plan"
-              onPress={() => router.push("/create-plan")}
-              style={{
-                width: tileSize,
-                aspectRatio: 1,
-                borderWidth: 2,
-                borderStyle: "dashed",
-                borderColor: c.border,
-                alignItems: "center",
-                justifyContent: "center",
-                borderRadius: 8,
-              }}
-            >
-              <Text style={{ fontSize: 40, color: c.muted }}>＋</Text>
-            </Pressable>
-          </Reveal>
-          <Status error={reorder.error} />
-          {sorted.length === 0 && !plans.isPending && (
-            <Copy>You haven't created any plans yet.</Copy>
+    <View style={{ flex: 1 }}>
+      <Screen
+        testID="plans-screen"
+        title="Track"
+        onRefresh={refresh}
+        refreshing={refreshing}
+      >
+        <OfflineBanner message="Offline · logs save on this phone and sync later" />
+        <OfflineStatus />
+        <Status
+          loading={plans.isPending && activities.isPending}
+          error={
+            !plans.data?.length && !activities.data?.length
+              ? (plans.error ?? activities.error)
+              : undefined
+          }
+          retry={() => {
+            void plans.refetch();
+            void activities.refetch();
+          }}
+        />
+
+        <RecentActivitiesRail
+          activities={activities.data ?? []}
+          entries={entries.data ?? []}
+          onSelect={setLoggingActivity}
+          onEdit={setEditingActivity}
+          onCreate={() => setEditingActivity(null)}
+          onSeeAll={() => router.push("/activities" as never)}
+        />
+
+        <View
+          style={{
+            flexDirection: "row",
+            alignItems: "center",
+            justifyContent: "space-between",
+            marginTop: 4,
+          }}
+        >
+          <Text style={{ color: c.text, fontSize: 18, fontWeight: "700" }}>
+            Plans
+          </Text>
+          {sorted.length > 0 && (
+            <Text style={{ color: c.muted, fontSize: 13 }}>
+              {visible.length} active
+            </Text>
           )}
-          {sorted.some(
-            (p) =>
-              p.archivedAt ||
-              (p.finishingDate && new Date(p.finishingDate) < new Date()),
-          ) && (
-            <Pressable
-              accessibilityRole="button"
-              onPress={() => setOld(!old)}
-              style={{ alignSelf: "center", minHeight: 44, justifyContent: "center", paddingHorizontal: 12 }}
-            >
-              <Text style={{ color: c.muted, fontSize: 14, fontWeight: "500" }}>
-                {old ? "Hide old & archived plans" : "Show old & archived plans"}
-              </Text>
-            </Pressable>
-          )}
-          {plan && (
-            <PlanCard
-              key={plan.id}
-              plan={plan}
-              entries={entries.data ?? []}
-              own
-              premium={user.data?.planType !== "FREE"}
-              detail
+        </View>
+
+        <Reveal
+          id="plans-selector"
+          delay={50}
+          style={{ flexDirection: "row", flexWrap: "wrap", gap: 12 }}
+        >
+          {visible.map((p, index) => (
+            <PlanTile
+              key={p.id}
+              plan={p}
+              weekStatus={
+                planWeekStatus({
+                  plan: p,
+                  entries: entries.data ?? [],
+                  unavailableDays,
+                }).status
+              }
+              index={index}
+              count={visible.length}
+              columns={columns}
+              size={tileSize}
+              selected={p.id === plan?.id}
+              disabled={reorder.isPending}
+              onSelect={() => setSelected(p.id)}
+              onMove={(targetIndex) => move({ id: p.id, targetIndex })}
             />
-          )}
-      </>
-    </Screen>
+          ))}
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Create New Plan"
+            onPress={() => router.push("/create-plan")}
+            style={{
+              width: tileSize,
+              aspectRatio: 1,
+              borderWidth: 2,
+              borderStyle: "dashed",
+              borderColor: c.border,
+              alignItems: "center",
+              justifyContent: "center",
+              borderRadius: 8,
+            }}
+          >
+            <Text style={{ fontSize: 40, color: c.muted }}>＋</Text>
+          </Pressable>
+        </Reveal>
+        <Status error={reorder.error} />
+        {sorted.length === 0 && !plans.isPending && (
+          <Copy>You haven't created any plans yet.</Copy>
+        )}
+        {sorted.some(
+          (p) =>
+            p.archivedAt ||
+            (p.finishingDate && new Date(p.finishingDate) < new Date()),
+        ) && (
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => setOld(!old)}
+            style={{
+              alignSelf: "center",
+              minHeight: 44,
+              justifyContent: "center",
+              paddingHorizontal: 12,
+            }}
+          >
+            <Text style={{ color: c.muted, fontSize: 14, fontWeight: "500" }}>
+              {old ? "Hide old & archived plans" : "Show old & archived plans"}
+            </Text>
+          </Pressable>
+        )}
+        {plan && (
+          <PlanCard
+            key={plan.id}
+            plan={plan}
+            entries={entries.data ?? []}
+            own
+            premium
+            detail
+          />
+        )}
+      </Screen>
+
+      <VoiceMicButton
+        pending={!!pendingVoice.draft}
+        onPress={() => setVoiceLogOpen(true)}
+      />
+
+      {loggingActivity && (
+        <Logger
+          activity={loggingActivity}
+          initialDate={date ? new Date(date) : undefined}
+          onClose={() => {
+            setLoggingActivity(undefined);
+            if (activityId)
+              router.setParams({ activityId: undefined, date: undefined });
+          }}
+        />
+      )}
+      {editingActivity !== undefined && (
+        <ActivityEditor
+          activity={editingActivity ?? undefined}
+          onClose={() => setEditingActivity(undefined)}
+        />
+      )}
+      {voiceLogOpen && (
+        <VoiceLogDrawer
+          autoStart
+          initialDraft={pendingVoice.draft}
+          onPendingChange={pendingVoice.sync}
+          onClose={() => setVoiceLogOpen(false)}
+        />
+      )}
+    </View>
   );
 }

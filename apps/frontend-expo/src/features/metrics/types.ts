@@ -75,3 +75,36 @@ export interface SleepDetailProps {
   sleep: import("./model").SleepFinding;
   metric: import("@/core/types").Metric;
 }
+
+export interface CoachMetricsBannerDay {
+  key: string;
+  label: string;
+  logged: boolean;
+  isToday: boolean;
+}
+
+export interface CoachMetricsBannerModel {
+  badge: string;
+  message: string;
+  askPrompt: string;
+  checkedInToday: boolean;
+  days: CoachMetricsBannerDay[];
+}
+
+export interface BuildCoachMetricsBannerInput {
+  coachName: string;
+  metric?: import("@/core/types").Metric;
+  totalMetrics: number;
+  selectedEntries: import("@/core/types").MetricEntry[];
+  allEntries: import("@/core/types").MetricEntry[];
+  findings: ActivityFinding[];
+  sleep?: import("./model").SleepFinding | null;
+  now?: Date;
+}
+
+export interface CoachMetricsBannerProps {
+  coachPersonality?: string | null;
+  model: CoachMetricsBannerModel;
+  onCheckin: () => void;
+  onAskCoach: (prompt: string) => void;
+}

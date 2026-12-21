@@ -172,7 +172,7 @@ export default function Circle() {
 
   const logWithPhoto = () => {
     loggingStarted.current = true;
-    router.push((logActivityId ? `/(tabs)/add?activityId=${logActivityId}` : "/(tabs)/add") as never);
+    router.push((logActivityId ? `/(tabs)/plans?activityId=${logActivityId}` : "/(tabs)/plans") as never);
   };
   // One main action: the circle chat for members, the first photo while pending.
   const footer = data ? (

@@ -39,7 +39,7 @@ export default function PlanPage() {
           entries={(own ? entries.data : owner.data?.activityEntries) ?? []}
           own={own}
           detail
-          premium={user.data?.planType !== "FREE"}
+          premium
         />
       )}
     </Screen>
