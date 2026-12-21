@@ -3,7 +3,7 @@ import { AchievementGlow } from "./AchievementGlow";
 import { PlanProgressStrip } from "./PlanProgressStrip";
 import { Reveal } from "@/components/reveal/Reveal";
 import { useState } from "react";
-import { Image, Pressable, View } from "react-native";
+import { Image, Platform, Pressable, View } from "react-native";
 import { Text } from "@/components/typography/Text";
 import { ChevronRight, Medal, Pencil, Settings2, Sprout } from "lucide-react-native";
 import Svg, { Defs, LinearGradient, Stop, Rect } from "react-native-svg";
@@ -74,7 +74,7 @@ export function PlanCard({
       testID="plan-card"
       style={{
         padding: detail ? 0 : 16,
-        gap: detail ? 28 : 14,
+        gap: detail ? (Platform.OS === "web" ? 20 : 24) : 14,
         borderWidth: detail ? 0 : 1,
         borderRadius: detail ? 0 : 16,
         backgroundColor: detail ? "transparent" : c.card,
@@ -120,9 +120,9 @@ export function PlanCard({
           },
         ]}
       >
-        <Text style={{ fontSize: 48 }}>{plan.emoji}</Text>
-        <View style={{ flex: 1, gap: 6 }}>
-          <Text style={{ fontSize: detail ? 24 : 18, fontWeight: "600", color: c.text }}>
+        <Text style={{ fontSize: detail && Platform.OS === "web" ? 42 : 48 }}>{plan.emoji}</Text>
+        <View style={{ flex: 1, gap: 4 }}>
+          <Text style={{ fontSize: detail ? (Platform.OS === "web" ? 22 : 24) : 18, fontWeight: "600", color: c.text }}>
             {plan.goal}
           </Text>
           {(achievedColor || hidden) && (

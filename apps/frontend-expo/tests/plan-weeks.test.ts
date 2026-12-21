@@ -61,3 +61,24 @@ test("a plan paused through Saturday plans nothing until then, and picks up the 
   assert.equal(planned.filter((key) => key <= "2026-10-24").length, 0);
   assert.ok(planned.some((key) => key >= "2026-10-25"));
 });
+
+test("planDays includes past weeks when pastWeekCount is provided", () => {
+  const plan = {
+    id: "p",
+    goal: "Run a 10K",
+    outlineType: "SPECIFIC",
+    activities: [run],
+    sessions: [
+      { id: "s0", date: "2026-10-12", activityId: "run", quantity: 4 },
+      { id: "s1", date: "2026-10-21", activityId: "run", quantity: 5 },
+    ],
+  };
+  const entries = [{ activityId: "run", datetime: "2026-10-12T07:00:00Z" }];
+  const projection = buildPlanWeekProjection({ plans: [plan], entries, now, weekCount: 2, pastWeekCount: 2 });
+  const weeks = planDays(projection, entries);
+  assert.equal(weeks.length, 4);
+  assert.equal(weeks[0][0].key, "2026-10-04");
+  const pastSessionDay = weeks.flat().find((d) => d.key === "2026-10-12")!;
+  assert.equal(pastSessionDay.logged, true);
+  assert.equal(pastSessionDay.scheduled[0]?.quantity, 4);
+});

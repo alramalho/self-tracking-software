@@ -26,11 +26,12 @@ const params = new URLSearchParams(location.search);
 const view = params.get("view") ?? "coach";
 document.documentElement.classList.toggle("dark", params.get("theme") === "dark");
 
+const desktop = params.get("width") === "desktop";
 const CoachPage = CoachRoute.options.component!;
 const Page = () => (
-  <main className="mx-auto min-h-screen max-w-[430px] bg-background pb-28 text-foreground">
+  <main className={`mx-auto min-h-screen ${desktop ? "max-w-xl" : "max-w-[430px]"} bg-background pb-28 text-foreground`}>
     <Outlet />
-    <BottomNav />
+    {!desktop && <BottomNav />}
   </main>
 );
 const Plan = () => (

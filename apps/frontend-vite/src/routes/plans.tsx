@@ -36,7 +36,7 @@ function PlansPage() {
   }
 
   return (
-    <div className="container mx-auto p-3 max-w-2xl">
+    <div className="container mx-auto p-3 sm:px-4 max-w-xl">
       <div className="flex items-center gap-2 mb-4">
         <Button
           variant="ghost"

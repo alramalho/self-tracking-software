@@ -1,33 +1,45 @@
-import { Pressable, View } from "react-native";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Platform, Pressable, ScrollView, View, useWindowDimensions, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
+import { useReducedMotion } from "react-native-reanimated";
 import { router } from "expo-router";
-import { Check, ChevronRight } from "lucide-react-native";
+import { Check, ChevronDown, ChevronRight, ChevronUp } from "lucide-react-native";
 import { Text } from "@/components/typography/Text";
 import { useColors } from "@/components/ui";
-import { tileRows } from "@tsw/prisma/home-todo";
+import { tileRows, weeksRangeLabel } from "@tsw/prisma/home-todo";
 import { dayNumber, longDate, unitLabel, weekday } from "@/features/onboarding/design/format";
 import type { HomeDayDetailProps, HomeDayTileProps, HomeItemRowProps, HomeTileItemProps, TwoWeeksProps } from "./types";
+
+// Fixed row metrics keep week snapping exact so two full week rows fill the viewport with zero clipping.
+const WEEK_ROW_HEIGHT = 104;
+const WEEK_ROW_GAP = 6;
+const WEEK_ROW_STEP = WEEK_ROW_HEIGHT + WEEK_ROW_GAP;
+const WEEK_VIEWPORT_HEIGHT = WEEK_ROW_HEIGHT * 2 + WEEK_ROW_GAP;
 
 // Day tiles and a day's rows, shared by the homepage and each plan's page.
 const GREEN = "#22c55e";
 /** One thing on a day tile: done as a green square with a tick, planned with its amount, an open slot dashed. */
 function TileItem({ item }: HomeTileItemProps) {
   const c = useColors();
+  const { width } = useWindowDimensions();
+  const wideWeb = Platform.OS === "web" && width >= 640;
+  const fontSize = wideWeb ? 13 : 11;
+  const lineHeight = wideWeb ? 15 : 14;
   if (item.kind === "done")
     return (
-      <View style={{ backgroundColor: c.dark ? "#14532d" : "#dcfce7", borderRadius: 5, paddingHorizontal: 2, paddingVertical: 2 }}>
-        <Text style={{ fontSize: 11, lineHeight: 14 }}>{item.emoji}</Text>
+      <View style={{ backgroundColor: c.dark ? "#14532d" : "#dcfce7", borderRadius: 5, paddingHorizontal: wideWeb ? 4 : 2, paddingVertical: 1 }}>
+        <Text style={{ fontSize, lineHeight }}>{item.emoji}</Text>
         <Text style={{ position: "absolute", top: -5, right: -3, color: GREEN, fontSize: 10, fontWeight: "800" }}>✓</Text>
       </View>
     );
   if (item.kind === "flexible")
     return (
-      <View style={{ borderWidth: 1, borderStyle: "dashed", borderColor: c.muted, borderRadius: 5, paddingHorizontal: 1, paddingVertical: 1 }}>
-        <Text style={{ fontSize: 11, lineHeight: 14 }}>{item.emoji}</Text>
+      <View style={{ borderWidth: 1, borderStyle: "dashed", borderColor: c.muted, borderRadius: 5, paddingHorizontal: wideWeb ? 4 : 1, paddingVertical: 0 }}>
+        <Text style={{ fontSize, lineHeight }}>{item.emoji}</Text>
       </View>
     );
   return (
-    <Text numberOfLines={1} style={{ color: c.text, fontSize: 11, lineHeight: 15 }}>
-      <Text style={{ fontSize: 12 }}>{item.emoji}</Text>
+    <Text numberOfLines={1} style={{ color: c.text, fontSize: wideWeb ? 12 : 11, lineHeight }}>
+      <Text style={{ fontSize: wideWeb ? 13 : 12 }}>{item.emoji}</Text>
       {item.quantity ? ` ${item.quantity}` : ""}
     </Text>
   );
@@ -35,6 +47,8 @@ function TileItem({ item }: HomeTileItemProps) {
 
 function DayTile({ day, selected, onPress, testPrefix }: HomeDayTileProps) {
   const c = useColors();
+  const { width } = useWindowDimensions();
+  const wideWeb = Platform.OS === "web" && width >= 640;
   const { rows, hidden } = tileRows(day.items);
   const blocked = day.blocked;
   const mutedBlocked = !!blocked?.allPlans && !day.isToday;
@@ -53,26 +67,29 @@ function DayTile({ day, selected, onPress, testPrefix }: HomeDayTileProps) {
       style={{
         flex: 1,
         minWidth: 0,
-        minHeight: 84,
+        height: WEEK_ROW_HEIGHT,
+        overflow: "hidden",
         alignItems: "center",
         paddingVertical: 6,
-        paddingHorizontal: 2,
-        gap: 3,
-        borderRadius: 8,
+        paddingHorizontal: wideWeb ? 4 : 2,
+        gap: 2,
+        borderRadius: wideWeb ? 12 : 8,
         borderWidth: 1,
         borderStyle: blocked ? "dashed" : "solid",
         borderColor: selected ? c.selectedBorder : day.isToday ? `${c.accent}55` : c.border,
         backgroundColor: selected ? c.selectedBg : blocked ? c.soft : c.card,
-        opacity: day.isPast ? 0.55 : 1,
+        opacity: day.isPast && !selected ? 0.6 : 1,
       }}
     >
-      <Text style={{ color: day.isToday ? c.accent : c.muted, fontSize: 10 }}>{weekday(day.key).toUpperCase()}</Text>
+      <Text style={{ color: day.isToday ? c.accent : c.muted, fontSize: wideWeb ? 11 : 10, lineHeight: 12, fontWeight: wideWeb ? "500" : "400" }}>
+        {weekday(day.key).toUpperCase()}
+      </Text>
       <Text
         style={{
           color: day.isToday ? c.accent : mutedBlocked ? c.muted : c.text,
-          fontSize: 14,
+          fontSize: wideWeb ? 15 : 14,
+          lineHeight: 17,
           fontWeight: "700",
-          marginTop: -2,
           marginBottom: 2,
         }}
       >
@@ -127,11 +144,11 @@ function ItemRow({ item, canLog, logDate }: HomeItemRowProps) {
       accessibilityLabel={`${item.title}${amount}. ${fact}`}
       onPress={item.sessionId && item.kind !== "done" ? openSession : loggable ? log : openPlan}
       style={({ pressed }) => ({
-        minHeight: 56,
+        minHeight: 52,
         flexDirection: "row",
         alignItems: "center",
         gap: 12,
-        paddingVertical: 8,
+        paddingVertical: 6,
         opacity: pressed ? 0.6 : 1,
       })}
     >
@@ -230,7 +247,9 @@ export function DayDetail({
         <Text style={{ color: c.muted, fontSize: 14, paddingBottom: 4 }}>
           {day.blocked
             ? "Nothing scheduled here — your week rebalanced around this day."
-            : "Nothing planned. A free day."}
+            : day.isPast
+              ? "Nothing logged."
+              : "Nothing planned. A free day."}
         </Text>
       )}
       {children}
@@ -238,17 +257,180 @@ export function DayDetail({
   );
 }
 
-/** This week over next, Sunday first, no titles: the same tiles on the homepage and a plan's page. */
-export function TwoWeeks({ weeks, selectedKey, onSelect, testPrefix = "home-day" }: TwoWeeksProps) {
+/** Two visible weeks (Sunday first) that scroll up into past weeks and snap cleanly to whole week rows. */
+export function TwoWeeks({ weeks, selectedKey, onSelect, testPrefix = "home-day", todayKey, header, resetKey }: TwoWeeksProps) {
+  const c = useColors();
+  const reducedMotion = useReducedMotion();
+  const scrollable = weeks.length > 2;
+  const maxTopIndex = Math.max(0, weeks.length - 2);
+  const [topIndex, setTopIndex] = useState(maxTopIndex);
+  const scrollRef = useRef<ScrollView>(null);
+  const pinnedToCurrentRef = useRef(true);
+
+  const jumpTo = useCallback((index: number, animated: boolean) => {
+    scrollRef.current?.scrollTo({ y: index * WEEK_ROW_STEP, animated: animated && !reducedMotion });
+  }, [reducedMotion]);
+
+  useEffect(() => {
+    pinnedToCurrentRef.current = true;
+    setTopIndex(maxTopIndex);
+  }, [resetKey]);
+
+  useEffect(() => {
+    if (!scrollable) return;
+    if (pinnedToCurrentRef.current) {
+      setTopIndex(maxTopIndex);
+      const frame = requestAnimationFrame(() => jumpTo(maxTopIndex, false));
+      return () => cancelAnimationFrame(frame);
+    }
+    if (topIndex > maxTopIndex) {
+      pinnedToCurrentRef.current = true;
+      setTopIndex(maxTopIndex);
+      const frame = requestAnimationFrame(() => jumpTo(maxTopIndex, false));
+      return () => cancelAnimationFrame(frame);
+    }
+  }, [scrollable, maxTopIndex, resetKey, jumpTo]);
+
+  const scrollToWeek = useCallback(
+    (nextIndex: number) => {
+      const clamped = Math.max(0, Math.min(maxTopIndex, nextIndex));
+      pinnedToCurrentRef.current = clamped === maxTopIndex;
+      setTopIndex(clamped);
+      jumpTo(clamped, true);
+    },
+    [maxTopIndex, jumpTo],
+  );
+
+  const handleScroll = useCallback(
+    (event: NativeSyntheticEvent<NativeScrollEvent>) => {
+      const y = event.nativeEvent.contentOffset.y;
+      const next = Math.max(0, Math.min(maxTopIndex, Math.round(y / WEEK_ROW_STEP)));
+      pinnedToCurrentRef.current = next === maxTopIndex;
+      setTopIndex((prev) => (prev === next ? prev : next));
+    },
+    [maxTopIndex],
+  );
+
+  if (!scrollable) {
+    return (
+      <View style={{ gap: WEEK_ROW_GAP }}>
+        {header}
+        {weeks.map((days, index) => (
+          <View key={days[0]?.key ?? index} style={{ flexDirection: "row", gap: WEEK_ROW_GAP }}>
+            {days.map((d) => (
+              <DayTile key={d.key} day={d} selected={d.key === selectedKey} onPress={() => onSelect(d.key)} testPrefix={testPrefix} />
+            ))}
+          </View>
+        ))}
+      </View>
+    );
+  }
+
+  const visibleWeeks = weeks.slice(topIndex, topIndex + 2);
+  const rangeLabel = weeksRangeLabel(visibleWeeks, todayKey);
+  const showingPast = topIndex < maxTopIndex;
+  const webScrollerStyle =
+    Platform.OS === "web"
+      ? ({ scrollSnapType: "y mandatory", overscrollBehaviorY: "auto", scrollbarWidth: "none" } as Record<string, string>)
+      : undefined;
+
   return (
-    <View style={{ gap: 5 }}>
-      {weeks.map((days, index) => (
-        <View key={index} style={{ flexDirection: "row", gap: 5 }}>
-          {days.map((d) => (
-            <DayTile key={d.key} day={d} selected={d.key === selectedKey} onPress={() => onSelect(d.key)} testPrefix={testPrefix} />
-          ))}
+    <View style={{ gap: 8 }}>
+      <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 8, flexShrink: 1 }}>
+          {header}
+          <Text testID={`${testPrefix}-range`} style={{ color: c.muted, fontSize: 12, fontWeight: "500" }}>
+            {rangeLabel}
+          </Text>
         </View>
-      ))}
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+          {showingPast && (
+            <Pressable
+              testID={`${testPrefix}-jump-today`}
+              accessibilityRole="button"
+              accessibilityLabel="Jump to today"
+              onPress={() => {
+                scrollToWeek(maxTopIndex);
+                if (todayKey) onSelect(todayKey);
+              }}
+              style={({ pressed }) => ({
+                paddingHorizontal: 8,
+                paddingVertical: 4,
+                borderRadius: 6,
+                opacity: pressed ? 0.6 : 1,
+              })}
+            >
+              <Text style={{ color: c.accent, fontSize: 12, fontWeight: "600" }}>Today</Text>
+            </Pressable>
+          )}
+          <Pressable
+            testID={`${testPrefix}-prev-week`}
+            accessibilityRole="button"
+            accessibilityLabel="Previous week"
+            disabled={topIndex <= 0}
+            onPress={() => scrollToWeek(topIndex - 1)}
+            style={({ pressed }) => ({
+              width: 28,
+              height: 28,
+              borderRadius: 6,
+              alignItems: "center",
+              justifyContent: "center",
+              opacity: topIndex <= 0 ? 0.3 : pressed ? 0.6 : 1,
+            })}
+          >
+            <ChevronUp size={16} color={c.muted} />
+          </Pressable>
+          <Pressable
+            testID={`${testPrefix}-next-week`}
+            accessibilityRole="button"
+            accessibilityLabel="Next week"
+            disabled={topIndex >= maxTopIndex}
+            onPress={() => scrollToWeek(topIndex + 1)}
+            style={({ pressed }) => ({
+              width: 28,
+              height: 28,
+              borderRadius: 6,
+              alignItems: "center",
+              justifyContent: "center",
+              opacity: topIndex >= maxTopIndex ? 0.3 : pressed ? 0.6 : 1,
+            })}
+          >
+            <ChevronDown size={16} color={c.muted} />
+          </Pressable>
+        </View>
+      </View>
+
+      <ScrollView
+        ref={scrollRef}
+        testID={`${testPrefix}-weeks-scroller`}
+        showsVerticalScrollIndicator={false}
+        nestedScrollEnabled
+        bounces={false}
+        snapToInterval={WEEK_ROW_STEP}
+        decelerationRate="fast"
+        scrollEventThrottle={16}
+        onLayout={() => {
+          if (pinnedToCurrentRef.current) jumpTo(maxTopIndex, false);
+        }}
+        onScroll={handleScroll}
+        style={[{ height: WEEK_VIEWPORT_HEIGHT }, webScrollerStyle as never]}
+        contentContainerStyle={{ gap: WEEK_ROW_GAP }}
+      >
+        {weeks.map((days, index) => (
+          <View
+            key={days[0]?.key ?? index}
+            testID={`${testPrefix}-week-${index}`}
+            style={[
+              { flexDirection: "row", height: WEEK_ROW_HEIGHT, gap: WEEK_ROW_GAP },
+              Platform.OS === "web" && index <= maxTopIndex ? ({ scrollSnapAlign: "start" } as never) : undefined,
+            ]}
+          >
+            {days.map((d) => (
+              <DayTile key={d.key} day={d} selected={d.key === selectedKey} onPress={() => onSelect(d.key)} testPrefix={testPrefix} />
+            ))}
+          </View>
+        ))}
+      </ScrollView>
     </View>
   );
 }

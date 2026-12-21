@@ -57,7 +57,7 @@ const PlanProgressStrip = ({ plan }: PlanProgressStripProps) => {
   const streak = plan.progress.achievement.streak ?? 0;
   const habitAchieved = plan.progress.habitAchievement?.isAchieved || streak >= 4;
   return (
-    <div className="flex flex-col gap-3 px-4 py-2">
+    <div className="flex flex-col gap-2.5 px-1 py-1">
       <SteppedBarProgress
         value={totalCompleted}
         maxValue={totalPlanned}
@@ -116,18 +116,18 @@ export function PlanRendererv2({ selectedPlan }: PlanRendererv2Props) {
     .filter(Boolean)
     .join(" · ");
   return (
-    <div className="flex flex-col gap-7" data-testid="plan-detail">
+    <div className="flex flex-col gap-5" data-testid="plan-detail">
       {plan.backgroundImageUrl && (
-        <div className="relative h-48 w-full overflow-hidden rounded-2xl">
+        <div className="relative h-44 w-full overflow-hidden rounded-2xl">
           <img src={plan.backgroundImageUrl} alt="" className="absolute inset-0 h-full w-full object-cover" />
           <div className="absolute inset-0 bg-gradient-to-b from-transparent via-background/40 to-background" />
         </div>
       )}
 
       <div className="flex items-start gap-3">
-        <span className="text-5xl leading-none">{plan.emoji}</span>
-        <div className="flex min-w-0 flex-1 flex-col gap-1.5">
-          <h2 className="text-2xl font-semibold leading-tight">{plan.goal}</h2>
+        <span className="text-4xl leading-none sm:text-[42px]">{plan.emoji}</span>
+        <div className="flex min-w-0 flex-1 flex-col gap-1">
+          <h2 className="text-xl font-semibold leading-tight sm:text-[22px]">{plan.goal}</h2>
           {(lifestyle || habit || plan.visibility === "PRIVATE" || plan.visibility === "LOGS_ONLY") && (
             <div className="flex flex-wrap items-center gap-1.5">
               {(lifestyle || habit) && (

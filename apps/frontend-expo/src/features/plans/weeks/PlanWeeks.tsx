@@ -1,6 +1,6 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { View } from "react-native";
-import { buildPlanWeekProjection } from "@tsw/prisma/plan-week";
+import { buildPlanWeekProjection, pastWeekCountFor } from "@tsw/prisma/plan-week";
 import { homeDays } from "@tsw/prisma/home-todo";
 import { Text } from "@/components/typography/Text";
 import { useColors } from "@/components/ui";
@@ -11,7 +11,7 @@ import { DayDetail, TwoWeeks } from "@/features/timeline/home-todo/Days";
 import { planDays } from "./model";
 import type { PlanDay, PlanWeeksProps } from "./types";
 
-// This week and next for one plan: the homepage's tiles and rows, plus the coach's targets for a session.
+// This week and next (plus past weeks above) for one plan: the homepage's tiles and rows, plus the coach's targets for a session.
 export function PlanWeeks({ plan, entries }: PlanWeeksProps) {
   const c = useColors();
   const state = useFollowThrough().data?.state;
@@ -21,6 +21,10 @@ export function PlanWeeks({ plan, entries }: PlanWeeksProps) {
     () => entries.filter((entry) => !entry.deletedAt && plan.activities.some((a) => a.id === entry.activityId)),
     [plan, entries],
   );
+  const pastWeekCount = useMemo(
+    () => pastWeekCountFor({ plans: [plan], entries: planEntries, now: new Date() }),
+    [plan, planEntries],
+  );
   const projection = useMemo(
     () =>
       buildPlanWeekProjection({
@@ -28,9 +32,10 @@ export function PlanWeeks({ plan, entries }: PlanWeeksProps) {
         entries: planEntries,
         now: new Date(),
         weekCount: 2,
+        pastWeekCount,
         unavailableDays,
       }),
-    [plan, planEntries, unavailableDays],
+    [plan, planEntries, pastWeekCount, unavailableDays],
   );
   const practice = useMemo(() => visibleSessions({ state, plans: [plan] }), [state, plan]);
   const weeks = useMemo(
@@ -38,12 +43,23 @@ export function PlanWeeks({ plan, entries }: PlanWeeksProps) {
     [projection, plan, planEntries, practice],
   );
   const [selectedKey, setSelectedKey] = useState(projection.todayKey);
-  const day = weeks.flat().find((d) => d.key === selectedKey) ?? weeks[0][0];
+  useEffect(() => {
+    setSelectedKey(projection.todayKey);
+  }, [plan.id, projection.todayKey]);
+  const allDays = weeks.flat();
+  const day = allDays.find((d) => d.key === selectedKey) ?? allDays.find((d) => d.isToday) ?? weeks[weeks.length - 1][0];
   // Plan sessions carry the coach's targets and guide; the projection keeps them.
   const session = (planDays(projection, planEntries) as PlanDay[][]).flat().find((d) => d.key === day.key)?.scheduled[0];
   return (
     <View testID="plan-weeks" style={{ gap: 12 }}>
-      <TwoWeeks weeks={weeks} selectedKey={day.key} onSelect={setSelectedKey} testPrefix="plan-day" />
+      <TwoWeeks
+        weeks={weeks}
+        selectedKey={day.key}
+        onSelect={setSelectedKey}
+        testPrefix="plan-day"
+        todayKey={projection.todayKey}
+        resetKey={plan.id}
+      />
       <DayDetail
         day={day}
         todayKey={projection.todayKey}

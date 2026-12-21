@@ -511,7 +511,7 @@ const PlansRenderer: React.FC<PlansRendererProps> = ({
   return (
     <div className="space-y-6">
 
-      <div className="grid grid-cols-4 md:grid-cols-5 lg:grid-cols-6 gap-3 mb-6">
+      <div className="grid grid-cols-4 sm:grid-cols-5 gap-3 mb-5">
         <DndContext
           sensors={sensors}
           collisionDetection={closestCenter}

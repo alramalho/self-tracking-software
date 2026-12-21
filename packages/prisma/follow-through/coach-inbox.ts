@@ -626,11 +626,22 @@ export interface PlanDayCells<S, F, C> {
  * the projection leaves scheduled days out of its completed cells, so a logged session is marked here.
  */
 export function planDays<S extends { dateKey: string }, F extends { dateKey: string }, C extends { dateKey: string }>(
-  projection: { weekStartKey: string; todayKey: string; scheduledSessions: S[]; flexibleCells: F[]; completedCells: C[] },
+  projection: {
+    weekStartKey: string;
+    todayKey: string;
+    pastWeekCount?: number;
+    weekCount?: number;
+    scheduledSessions: S[];
+    flexibleCells: F[];
+    completedCells: C[];
+  },
   entries: { datetime: DateValue }[] = [],
 ): PlanDayCells<S, F, C>[][] {
   const logged = new Set(entries.map((entry) => dayKey(entry.datetime)));
-  return [0, 1].map((week) =>
+  const startWeek = -(projection.pastWeekCount ?? 0);
+  const endWeek = projection.weekCount ?? 2;
+  const weekIndices = Array.from({ length: Math.max(0, endWeek - startWeek) }, (_, i) => startWeek + i);
+  return weekIndices.map((week) =>
     Array.from({ length: 7 }, (_, index) => {
       const key = addDaysToDateKey(projection.weekStartKey, week * 7 + index);
       return {

@@ -7,7 +7,7 @@ import type { PlanOrderChange } from "./types";
 import { PlanTile } from "./PlanTile";
 import { reorderVisiblePlans } from "./reorder";
 import { useEffect, useState } from "react";
-import { Pressable, View, useWindowDimensions } from "react-native";
+import { Platform, Pressable, View, useWindowDimensions } from "react-native";
 import { Text } from "@/components/typography/Text";
 import { router, useLocalSearchParams } from "expo-router";
 import { planWeekStatus } from "@tsw/prisma/follow-through/pace";
@@ -37,7 +37,8 @@ export default function PlansScreen() {
     "coach-plans-overview-messages",
   );
   const { width } = useWindowDimensions();
-  const columns = width >= 1024 ? 6 : width >= 768 ? 5 : 4;
+  const maxWidth = Platform.OS === "web" ? 560 : 672;
+  const columns = Platform.OS === "web" ? (width >= 640 ? 5 : 4) : width >= 1024 ? 6 : width >= 768 ? 5 : 4;
   const sorted = [...(plans.data ?? [])]
     .filter((p) => !p.deletedAt)
     .sort(
@@ -74,7 +75,7 @@ export default function PlansScreen() {
     const next = reorderVisiblePlans(sorted, visible, id, targetIndex);
     if (next !== sorted && !reorder.isPending) reorder.mutate(next);
   };
-  const tileSize = (Math.min(width, 672) - 32 - (columns - 1) * 12) / columns;
+  const tileSize = (Math.min(width, maxWidth) - 32 - (columns - 1) * 12) / columns;
   const plan = sorted.find((p) => p.id === selected) ?? visible[0];
   return (
     <Screen

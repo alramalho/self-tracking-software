@@ -1,30 +1,37 @@
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
-import { Check, ChevronRight } from "lucide-react";
+import { Check, ChevronDown, ChevronRight, ChevronUp } from "lucide-react";
 import { dayNumber, longDate, unitLabel, weekday } from "@tsw/prisma/follow-through/session-format";
-import { tileRows } from "@tsw/prisma/home-todo";
+import { tileRows, weeksRangeLabel } from "@tsw/prisma/home-todo";
 import { useThemeColors } from "@/hooks/useThemeColors";
 import { cn } from "@/lib/utils";
 import type { HomeDayDetailProps, HomeDayTileProps, HomeItemRowProps, HomeTileItemProps, TwoWeeksProps } from "./types";
+
+// Fixed row metrics keep week snapping exact so two full week rows fill the viewport with zero clipping.
+const WEEK_ROW_HEIGHT = 104;
+const WEEK_ROW_GAP = 6;
+const WEEK_ROW_STEP = WEEK_ROW_HEIGHT + WEEK_ROW_GAP;
+const WEEK_VIEWPORT_HEIGHT = WEEK_ROW_HEIGHT * 2 + WEEK_ROW_GAP;
 
 // Day tiles and a day's rows, shared by the homepage and each plan's page. Same as the iPhone app.
 /** One thing on a day tile: done as a green square with a tick, planned with its amount, an open slot dashed. */
 function TileItem({ item }: HomeTileItemProps) {
   if (item.kind === "done")
     return (
-      <span className="relative rounded-[5px] bg-green-100 px-0.5 py-0.5 text-[11px] leading-[14px] dark:bg-green-900">
+      <span className="relative rounded-[5px] bg-green-100 px-0.5 py-px text-[11px] leading-[14px] sm:px-1 sm:text-[13px] sm:leading-[15px] dark:bg-green-900">
         {item.emoji}
         <span className="absolute -right-[3px] -top-1.5 text-[10px] font-extrabold text-green-500">✓</span>
       </span>
     );
   if (item.kind === "flexible")
     return (
-      <span className="rounded-[5px] border border-dashed border-muted-foreground px-px py-px text-[11px] leading-[14px]">
+      <span className="rounded-[5px] border border-dashed border-muted-foreground px-px py-0 text-[11px] leading-[14px] sm:px-1 sm:text-[13px] sm:leading-[15px]">
         {item.emoji}
       </span>
     );
   return (
-    <span className="truncate text-[11px] leading-[15px]">
-      <span className="text-xs">{item.emoji}</span>
+    <span className="truncate text-[11px] leading-[14px] sm:text-xs sm:leading-[15px]">
+      <span className="text-xs sm:text-[13px]">{item.emoji}</span>
       {item.quantity ? ` ${item.quantity}` : ""}
     </span>
   );
@@ -47,17 +54,22 @@ function DayTile({ day, selected, onClick, testPrefix }: HomeDayTileProps) {
       aria-label={`${longDate(day.key)}, ${a11ySummary}`}
       aria-pressed={selected}
       onClick={onClick}
+      style={{ height: WEEK_ROW_HEIGHT }}
       className={cn(
-        "flex min-h-[84px] min-w-0 flex-1 flex-col items-center gap-[3px] rounded-lg border px-0.5 py-1.5",
+        "flex min-w-0 flex-1 flex-col items-center gap-[2px] overflow-hidden rounded-lg border px-0.5 py-1.5 transition-colors sm:rounded-xl sm:px-1",
         blocked && "border-dashed",
-        selected ? cn(theme.brightBorder, theme.veryFadedBg) : blocked ? "border-border bg-muted/60" : "border-border bg-card",
-        day.isPast && "opacity-55",
+        selected
+          ? cn(theme.brightBorder, theme.veryFadedBg)
+          : blocked
+            ? "border-border bg-muted/60 hover:bg-muted/80"
+            : "border-border bg-card hover:bg-muted/40",
+        day.isPast && !selected && "opacity-60",
       )}
     >
-      <span className={cn("text-[10px]", day.isToday ? theme.text : "text-muted-foreground")}>
+      <span className={cn("text-[10px] leading-[12px] sm:text-[11px] sm:font-medium", day.isToday ? theme.text : "text-muted-foreground")}>
         {weekday(day.key).toUpperCase()}
       </span>
-      <span className={cn("-mt-0.5 mb-0.5 text-sm font-bold", day.isToday ? theme.text : mutedBlocked && "text-muted-foreground")}>
+      <span className={cn("mb-0.5 text-sm font-bold leading-[17px] sm:text-[15px]", day.isToday ? theme.text : mutedBlocked && "text-muted-foreground")}>
         {dayNumber(day.key)}
       </span>
       {rows.map((row) => (
@@ -103,7 +115,7 @@ function ItemRow({ item, canLog }: HomeItemRowProps) {
           ? navigate({ to: "/add", search: item.anyActivity ? {} : { activityId: item.activityId } })
           : navigate({ to: "/plans", search: { selectedPlan: item.planId } })
       }
-      className="flex min-h-14 w-full items-center gap-3 py-2 text-left transition-opacity active:opacity-60"
+      className="flex min-h-12 w-full items-center gap-3 rounded-xl px-1 py-1.5 text-left transition-opacity hover:opacity-80 active:opacity-60"
     >
       <span className="w-8 shrink-0 text-center text-[22px]">{item.emoji}</span>
       <span className="min-w-0 flex-1">
@@ -171,7 +183,9 @@ export function DayDetail({
         <p className="pb-1 text-sm text-muted-foreground">
           {day.blocked
             ? "Nothing scheduled here — your week rebalanced around this day."
-            : "Nothing planned. A free day."}
+            : day.isPast
+              ? "Nothing logged."
+              : "Nothing planned. A free day."}
         </p>
       )}
       {children}
@@ -179,17 +193,158 @@ export function DayDetail({
   );
 }
 
-/** This week over next, Sunday first, no titles: the same tiles on the homepage and a plan's page. */
-export function TwoWeeks({ weeks, selectedKey, onSelect, testPrefix = "home-day" }: TwoWeeksProps) {
-  return (
-    <div className="flex flex-col gap-[5px]">
-      {weeks.map((days, index) => (
-        <div key={index} className="flex gap-[5px]">
-          {days.map((d) => (
-            <DayTile key={d.key} day={d} selected={d.key === selectedKey} onClick={() => onSelect(d.key)} testPrefix={testPrefix} />
+/** Two visible weeks (Sunday first) that scroll up into past weeks and snap cleanly to whole week rows. */
+export function TwoWeeks({ weeks, selectedKey, onSelect, testPrefix = "home-day", todayKey, header, resetKey }: TwoWeeksProps) {
+  const theme = useThemeColors();
+  const scrollable = weeks.length > 2;
+  const maxTopIndex = Math.max(0, weeks.length - 2);
+  const [topIndex, setTopIndex] = useState(maxTopIndex);
+  const scrollerRef = useRef<HTMLDivElement>(null);
+  const pinnedToCurrentRef = useRef(true);
+
+  useEffect(() => {
+    pinnedToCurrentRef.current = true;
+    setTopIndex(maxTopIndex);
+  }, [resetKey]);
+
+  useLayoutEffect(() => {
+    if (!scrollable) return;
+    const el = scrollerRef.current;
+    if (!el) return;
+    if (pinnedToCurrentRef.current) {
+      el.scrollTop = maxTopIndex * WEEK_ROW_STEP;
+      setTopIndex(maxTopIndex);
+    } else if (topIndex > maxTopIndex) {
+      el.scrollTop = maxTopIndex * WEEK_ROW_STEP;
+      setTopIndex(maxTopIndex);
+      pinnedToCurrentRef.current = true;
+    }
+  }, [scrollable, maxTopIndex, resetKey]);
+
+  const scrollToWeek = useCallback(
+    (nextIndex: number) => {
+      const clamped = Math.max(0, Math.min(maxTopIndex, nextIndex));
+      pinnedToCurrentRef.current = clamped === maxTopIndex;
+      setTopIndex(clamped);
+      const el = scrollerRef.current;
+      if (!el) return;
+      const reducedMotion = typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+      el.scrollTo({ top: clamped * WEEK_ROW_STEP, behavior: reducedMotion ? "auto" : "smooth" });
+    },
+    [maxTopIndex],
+  );
+
+  const handleScroll = useCallback(() => {
+    const el = scrollerRef.current;
+    if (!el) return;
+    const next = Math.max(0, Math.min(maxTopIndex, Math.round(el.scrollTop / WEEK_ROW_STEP)));
+    pinnedToCurrentRef.current = next === maxTopIndex;
+    setTopIndex((prev) => (prev === next ? prev : next));
+  }, [maxTopIndex]);
+
+  if (!scrollable) {
+    return (
+      <div className="flex flex-col gap-1.5">
+        {header}
+        <div className="flex flex-col" style={{ gap: WEEK_ROW_GAP }}>
+          {weeks.map((days) => (
+            <div key={days[0]?.key} className="flex" style={{ gap: WEEK_ROW_GAP }}>
+              {days.map((d) => (
+                <DayTile key={d.key} day={d} selected={d.key === selectedKey} onClick={() => onSelect(d.key)} testPrefix={testPrefix} />
+              ))}
+            </div>
           ))}
         </div>
-      ))}
+      </div>
+    );
+  }
+
+  const visibleWeeks = weeks.slice(topIndex, topIndex + 2);
+  const rangeLabel = weeksRangeLabel(visibleWeeks, todayKey);
+  const showingPast = topIndex < maxTopIndex;
+
+  return (
+    <div className="flex flex-col gap-2">
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex min-w-0 items-center gap-2">
+          {header ?? (
+            <span data-testid={`${testPrefix}-range`} className="text-xs font-medium text-muted-foreground">
+              {rangeLabel}
+            </span>
+          )}
+          {header && (
+            <span data-testid={`${testPrefix}-range`} className="text-xs font-medium text-muted-foreground">
+              {rangeLabel}
+            </span>
+          )}
+        </div>
+        <div className="flex items-center gap-1">
+          {showingPast && (
+            <button
+              type="button"
+              data-testid={`${testPrefix}-jump-today`}
+              onClick={() => {
+                scrollToWeek(maxTopIndex);
+                if (todayKey) onSelect(todayKey);
+              }}
+              className={cn("rounded-md px-2 py-1 text-xs font-semibold transition-opacity hover:opacity-80", theme.text)}
+            >
+              Today
+            </button>
+          )}
+          <button
+            type="button"
+            data-testid={`${testPrefix}-prev-week`}
+            aria-label="Previous week"
+            disabled={topIndex <= 0}
+            onClick={() => scrollToWeek(topIndex - 1)}
+            className="flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted/70 hover:text-foreground disabled:opacity-30 disabled:hover:bg-transparent"
+          >
+            <ChevronUp className="h-4 w-4" />
+          </button>
+          <button
+            type="button"
+            data-testid={`${testPrefix}-next-week`}
+            aria-label="Next week"
+            disabled={topIndex >= maxTopIndex}
+            onClick={() => scrollToWeek(topIndex + 1)}
+            className="flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted/70 hover:text-foreground disabled:opacity-30 disabled:hover:bg-transparent"
+          >
+            <ChevronDown className="h-4 w-4" />
+          </button>
+        </div>
+      </div>
+
+      <div
+        ref={scrollerRef}
+        data-testid={`${testPrefix}-weeks-scroller`}
+        onScroll={handleScroll}
+        style={{
+          height: WEEK_VIEWPORT_HEIGHT,
+          gap: WEEK_ROW_GAP,
+          scrollSnapType: "y mandatory",
+          overscrollBehaviorY: "auto",
+          scrollbarWidth: "none",
+        }}
+        className="flex flex-col overflow-y-auto [&::-webkit-scrollbar]:hidden"
+      >
+        {weeks.map((days, index) => (
+          <div
+            key={days[0]?.key ?? index}
+            data-testid={`${testPrefix}-week-${index}`}
+            style={{
+              height: WEEK_ROW_HEIGHT,
+              gap: WEEK_ROW_GAP,
+              scrollSnapAlign: index <= maxTopIndex ? "start" : undefined,
+            }}
+            className="flex shrink-0"
+          >
+            {days.map((d) => (
+              <DayTile key={d.key} day={d} selected={d.key === selectedKey} onClick={() => onSelect(d.key)} testPrefix={testPrefix} />
+            ))}
+          </div>
+        ))}
+      </div>
     </div>
   );
 }

@@ -19,6 +19,9 @@ export interface TwoWeeksProps {
   selectedKey: string;
   onSelect: (key: string) => void;
   testPrefix?: string;
+  todayKey?: string;
+  header?: ReactNode;
+  resetKey?: string;
 }
 export interface HomeDayDetailProps {
   day: HomeDay;

@@ -193,7 +193,7 @@ export function PlanProgressStrip({ plan, entries }: PlanProgressStripProps) {
   return (
     <View
       testID="plan-progress-strip"
-      style={{ paddingHorizontal: 16, paddingVertical: 8, gap: 12 }}
+      style={{ paddingHorizontal: 4, paddingVertical: 4, gap: 10 }}
     >
       <SteppedProgress
         label="Weekly progress"

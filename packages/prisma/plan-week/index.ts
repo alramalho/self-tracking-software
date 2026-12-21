@@ -1,4 +1,5 @@
 import type {
+  PastWeekCountInput,
   PlanWeekBlockedDay,
   PlanWeekCompletedCell,
   PlanWeekEntry,
@@ -95,6 +96,41 @@ export function getPlanWeekStartKey(
   const todayKey = getPlanWeekDateKey(now, timezone);
   const todayDate = dateKeyToUTCDate(todayKey);
   return addDaysToDateKey(todayKey, -todayDate.getUTCDay());
+}
+
+/** How many past calendar weeks to load before this week, clamped to [minWeeks, maxWeeks]. */
+export function pastWeekCountFor(input: PastWeekCountInput): number {
+  const minWeeks = Math.max(0, Math.floor(input.minWeeks ?? 4));
+  const maxWeeks = Math.max(minWeeks, Math.floor(input.maxWeeks ?? 26));
+  const currentWeekStartKey = getPlanWeekStartKey(input.now, input.timezone);
+  let earliestKey = currentWeekStartKey;
+
+  const consider = (value: Date | string | null | undefined, tz?: string | null) => {
+    if (!value) return;
+    const parsed = new Date(value);
+    if (Number.isNaN(parsed.getTime())) return;
+    const key = getPlanWeekDateKey(parsed, tz);
+    if (key < earliestKey) earliestKey = key;
+  };
+
+  for (const plan of input.plans) {
+    consider(plan.createdAt, input.timezone);
+    for (const session of plan.sessions ?? []) {
+      consider(session.date, "UTC");
+    }
+  }
+  for (const entry of input.entries) {
+    if (entry.deletedAt) continue;
+    consider(entry.datetime, input.timezone);
+  }
+
+  const earliestDate = dateKeyToUTCDate(earliestKey);
+  const earliestWeekStartKey = addDaysToDateKey(earliestKey, -earliestDate.getUTCDay());
+  const weeksBack = Math.round(
+    (dateKeyToUTCDate(currentWeekStartKey).getTime() - dateKeyToUTCDate(earliestWeekStartKey).getTime()) /
+      (7 * DAY_MS),
+  );
+  return Math.min(maxWeeks, Math.max(minWeeks, weeksBack));
 }
 
 function isDateKeyWithin(dateKey: string, startKey: string, endExclusiveKey: string) {
@@ -221,8 +257,10 @@ export function buildPlanWeekProjection(
   input: PlanWeekProjectionInput
 ): PlanWeekProjection {
   const weekCount = input.weekCount ?? 2;
+  const pastWeekCount = Math.max(0, Math.floor(input.pastWeekCount ?? 0));
   const todayKey = getPlanWeekDateKey(input.now, input.timezone);
   const weekStartKey = getPlanWeekStartKey(input.now, input.timezone);
+  const windowStartKey = addDaysToDateKey(weekStartKey, -pastWeekCount * 7);
   const windowEndKey = addDaysToDateKey(weekStartKey, weekCount * 7);
 
   const scheduledSessions: PlanWeekScheduledSession[] = [];
@@ -242,7 +280,7 @@ export function buildPlanWeekProjection(
     if (plan.outlineType === "SPECIFIC") {
       for (const session of plan.sessions ?? []) {
         const dateKey = getPlanWeekDateKey(session.date, "UTC");
-        if (!isDateKeyWithin(dateKey, weekStartKey, windowEndKey)) continue;
+        if (!isDateKeyWithin(dateKey, windowStartKey, windowEndKey)) continue;
         const conflicting = unavailableBlocksForDay(dateKey, input.unavailableDays, plan.id);
 
         scheduledKeys.add(`${session.activityId}|${dateKey}`);
@@ -373,7 +411,7 @@ export function buildPlanWeekProjection(
   for (const entry of input.entries) {
     if (!entry.activityId || !activityMap.has(entry.activityId)) continue;
     const dateKey = getPlanWeekDateKey(entry.datetime, input.timezone);
-    if (!isDateKeyWithin(dateKey, weekStartKey, windowEndKey)) continue;
+    if (!isDateKeyWithin(dateKey, windowStartKey, windowEndKey)) continue;
     const key = `${entry.activityId}|${dateKey}`;
     if (scheduledKeys.has(key) || completedKeys.has(key)) continue;
     completedKeys.add(key);
@@ -391,7 +429,7 @@ export function buildPlanWeekProjection(
   const blockedDays: PlanWeekBlockedDay[] = [];
   if (input.unavailableDays?.length) {
     const visiblePlanIds = new Set(input.plans.map((plan) => plan.id));
-    for (let offset = 0; offset < weekCount * 7; offset += 1) {
+    for (let offset = -pastWeekCount * 7; offset < weekCount * 7; offset += 1) {
       const dateKey = addDaysToDateKey(weekStartKey, offset);
       const matching = input.unavailableDays.filter(
         (block) =>
@@ -421,6 +459,8 @@ export function buildPlanWeekProjection(
   return {
     weekStartKey,
     todayKey,
+    pastWeekCount,
+    weekCount,
     scheduledSessions,
     flexibleCells,
     completedCells,

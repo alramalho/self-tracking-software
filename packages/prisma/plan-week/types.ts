@@ -22,6 +22,7 @@ export type PlanWeekPlan = {
   emoji?: string | null;
   outlineType?: PlanWeekOutlineType | null;
   timesPerWeek?: number | null;
+  createdAt?: Date | string | null;
   finishingDate?: Date | string | null;
   currentWeekState?: string | null;
   activities?: PlanWeekActivity[];
@@ -115,6 +116,8 @@ export type PlanWeekSummary = {
 export type PlanWeekProjection = {
   weekStartKey: string;
   todayKey: string;
+  pastWeekCount?: number;
+  weekCount?: number;
   scheduledSessions: PlanWeekScheduledSession[];
   flexibleCells: PlanWeekFlexibleCell[];
   completedCells: PlanWeekCompletedCell[];
@@ -129,5 +132,15 @@ export type PlanWeekProjectionInput = {
   now: Date;
   timezone?: string | null;
   weekCount?: number;
+  pastWeekCount?: number;
   unavailableDays?: PlanWeekUnavailableDay[];
+};
+
+export type PastWeekCountInput = {
+  plans: { createdAt?: Date | string | null; sessions?: { date: Date | string }[] }[];
+  entries: { datetime: Date | string; deletedAt?: Date | string | null }[];
+  now: Date;
+  timezone?: string | null;
+  minWeeks?: number;
+  maxWeeks?: number;
 };

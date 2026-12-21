@@ -48,7 +48,11 @@ export function homeDays({ projection, plans, entries, practice = [] }: HomeDays
     ]),
   );
 
-  return [0, 1].map((week) =>
+  const startWeek = -(projection.pastWeekCount ?? 0);
+  const endWeek = projection.weekCount ?? 2;
+  const weekIndices = Array.from({ length: Math.max(0, endWeek - startWeek) }, (_, i) => startWeek + i);
+
+  return weekIndices.map((week) =>
     Array.from({ length: 7 }, (_, index) => {
       const key = addDaysToDateKey(projection.weekStartKey, week * 7 + index);
       const blocked = blockedByKey.get(key);
@@ -153,6 +157,26 @@ export function streakProgress(progress: HomeProgressStreak | null | undefined):
   );
   const stage = value >= habitTarget ? "Lifestyle" : "Habit";
   return { stage, value, target: stage === "Lifestyle" ? lifestyleTarget : habitTarget };
+}
+
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"] as const;
+
+/** Short month range for the currently visible weeks (e.g. "Dec", "Nov – Dec", "Dec 2025 – Jan 2026"). */
+export function weeksRangeLabel(visibleWeeks: HomeDay[][], todayKey?: string): string {
+  const first = visibleWeeks[0]?.[0];
+  const lastRow = visibleWeeks[visibleWeeks.length - 1];
+  const last = lastRow?.[lastRow.length - 1];
+  if (!first || !last) return "";
+  const [y1, m1] = first.key.split("-").map(Number);
+  const [y2, m2] = last.key.split("-").map(Number);
+  const nowYear = todayKey ? Number(todayKey.slice(0, 4)) : new Date().getFullYear();
+  const startMonth = MONTHS[(m1 ?? 1) - 1] ?? "";
+  const endMonth = MONTHS[(m2 ?? 1) - 1] ?? "";
+  if (y1 === y2) {
+    const yearSuffix = y1 === nowYear ? "" : ` ${y1}`;
+    return m1 === m2 ? `${startMonth}${yearSuffix}` : `${startMonth} – ${endMonth}${yearSuffix}`;
+  }
+  return `${startMonth} ${y1} – ${endMonth} ${y2}`;
 }
 
 /** Every plan with sessions this week, in plan order: the same counts the day tiles show, plus its streak. */

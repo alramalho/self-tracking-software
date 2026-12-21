@@ -14,10 +14,21 @@ for (const theme of ["LIGHT", "DARK"]) {
     await page.goto("/");
     const grid = page.getByTestId("home-todo");
     await expect(grid).toBeVisible();
+    const scroller = page.getByTestId("home-day-weeks-scroller");
+    await expect(scroller).toBeVisible();
     // Every day has Chinese practice, plus training, meditation and reading on some: up to four things.
     // The bare icons (open slots, done) pair up on a row, so all four fit and nothing hides behind "+n".
     const tiles = page.locator('[data-testid^="home-day-2"]');
-    await expect(tiles).toHaveCount(14);
+    expect(await tiles.count()).toBeGreaterThanOrEqual(14);
+    // Exactly two complete week rows (14 tiles) sit inside the scroller viewport with no half-clipped rows.
+    const visibleCount = await scroller.evaluate((el) => {
+      const box = el.getBoundingClientRect();
+      return Array.from(el.querySelectorAll('[data-testid^="home-day-2"]')).filter((tile) => {
+        const r = tile.getBoundingClientRect();
+        return r.top >= box.top - 1 && r.bottom <= box.bottom + 1;
+      }).length;
+    });
+    expect(visibleCount).toBe(14);
     const texts = await tiles.allInnerTexts();
     expect(texts.filter((text) => text.includes("+"))).toEqual([]);
     const today = tiles.filter({ hasText: "35" }).first();

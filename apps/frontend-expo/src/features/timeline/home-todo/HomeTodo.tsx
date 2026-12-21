@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { View } from "react-native";
-import { buildPlanWeekProjection } from "@tsw/prisma/plan-week";
+import { buildPlanWeekProjection, pastWeekCountFor } from "@tsw/prisma/plan-week";
 import { homeDays, homeProgress } from "@tsw/prisma/home-todo";
 import { isReprocessingActive } from "@tsw/prisma/follow-through/coach-inbox";
 import { Heading, useColors } from "@/components/ui";
@@ -11,7 +11,7 @@ import { DayDetail, TwoWeeks } from "./Days";
 import { HomeProgress } from "./HomeProgress";
 import type { HomeTodoProps } from "./types";
 
-/** Top of the homepage: what's on this week and next. The coach lives on the Coach tab, not here. */
+/** Top of the homepage: what's on this week and next (with past weeks above). The coach lives on the Coach tab, not here. */
 export function HomeTodo({ plans, entries }: HomeTodoProps) {
   const c = useColors();
   const visible = useMemo(() => {
@@ -27,6 +27,10 @@ export function HomeTodo({ plans, entries }: HomeTodoProps) {
   const reprocessing = state?.monitoring?.reprocessing;
   const isReprocessing = isReprocessingActive(reprocessing);
   const practice = useMemo(() => visibleSessions({ state, plans: visible }), [state, visible]);
+  const pastWeekCount = useMemo(
+    () => pastWeekCountFor({ plans: visible, entries: logs, now: new Date() }),
+    [visible, logs],
+  );
   const projection = useMemo(
     () =>
       buildPlanWeekProjection({
@@ -34,9 +38,10 @@ export function HomeTodo({ plans, entries }: HomeTodoProps) {
         entries: logs,
         now: new Date(),
         weekCount: 2,
+        pastWeekCount,
         unavailableDays,
       }),
-    [visible, logs, unavailableDays],
+    [visible, logs, pastWeekCount, unavailableDays],
   );
   const weeks = useMemo(
     () => homeDays({ projection, plans: visible, entries: logs, practice }),
@@ -47,14 +52,20 @@ export function HomeTodo({ plans, entries }: HomeTodoProps) {
     [projection, visible, logs, unavailableDays],
   );
   const [selectedKey, setSelectedKey] = useState(projection.todayKey);
-  const day = weeks.flat().find((d) => d.key === selectedKey) ?? weeks[0][0];
+  const allDays = weeks.flat();
+  const day = allDays.find((d) => d.key === selectedKey) ?? allDays.find((d) => d.isToday) ?? weeks[weeks.length - 1][0];
   return (
     <View testID="home-todo" style={{ gap: 12 }}>
       {!!visible.length && (
-        <View style={{ gap: 14, padding: 16, borderRadius: 24, backgroundColor: c.card }}>
-          <Heading>Soon</Heading>
+        <View style={{ gap: 12, padding: 16, borderRadius: 24, backgroundColor: c.card }}>
           {isReprocessing && <CoachReprocessingBanner reason={reprocessing.reason} />}
-          <TwoWeeks weeks={weeks} selectedKey={day.key} onSelect={setSelectedKey} />
+          <TwoWeeks
+            weeks={weeks}
+            selectedKey={day.key}
+            onSelect={setSelectedKey}
+            todayKey={projection.todayKey}
+            header={<Heading>Soon</Heading>}
+          />
           <DayDetail
             day={day}
             todayKey={projection.todayKey}

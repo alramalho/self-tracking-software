@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { buildPlanWeekProjection } from "@tsw/prisma/plan-week";
-import { homeDays, homeProgress, tileRows } from "@tsw/prisma/home-todo";
+import { buildPlanWeekProjection, pastWeekCountFor } from "@tsw/prisma/plan-week";
+import { homeDays, homeProgress, tileRows, weeksRangeLabel } from "@tsw/prisma/home-todo";
 
 const now = new Date("2026-10-21T12:00:00Z"); // a Wednesday
 const run = { id: "run", title: "Running", emoji: "🏃", measure: "km" };
@@ -157,4 +157,73 @@ test("a day tile pairs bare icons on one row and keeps amounts on their own", ()
 
   // A run planned without an amount is a bare icon too.
   assert.equal(tileRows([item("run", "scheduled"), item("calm", "flexible")]).rows.length, 1);
+});
+
+test("pastWeekCount loads past weeks before this week without shifting weekStartKey or homeProgress", () => {
+  const pastPlan = {
+    ...runPlan,
+    sessions: [
+      { id: "s0", date: "2026-10-06", activityId: "run", quantity: 4 },
+      ...runPlan.sessions,
+    ],
+  };
+  const entries = [
+    { activityId: "run", datetime: "2026-10-06T07:00:00Z" },
+    { activityId: "read", datetime: "2026-10-12T08:00:00Z" },
+    { activityId: "read", datetime: "2026-10-19T09:00:00Z" },
+  ];
+  const plans = [pastPlan, readPlan];
+  const projection = buildPlanWeekProjection({ plans, entries, now, weekCount: 2, pastWeekCount: 3 });
+  assert.equal(projection.weekStartKey, "2026-10-18");
+
+  const weeks = homeDays({ projection, plans, entries });
+  assert.equal(weeks.length, 5);
+  assert.equal(weeks[0][0].key, "2026-09-27");
+  assert.equal(weeks[3][0].key, "2026-10-18");
+  assert.equal(weeks[4][6].key, "2026-10-31");
+
+  const all = weeks.flat();
+  assert.equal(on(all, "2026-10-06").isPast, true);
+  assert.deepEqual(on(all, "2026-10-06").items.map((item) => item.kind), ["done"]);
+  assert.deepEqual(on(all, "2026-10-12").items.map((item) => [item.planId, item.kind]), [["reads", "done"]]);
+  // Past weeks of a times-per-week plan do not invent unlogged flexible slots.
+  assert.equal(
+    weeks
+      .slice(0, 3)
+      .flat()
+      .some((day) => day.items.some((item) => item.kind === "flexible")),
+    false,
+  );
+
+  // This week's summary stays anchored on week 0.
+  const rows = homeProgress({ projection, plans, entries });
+  assert.equal(rows.find((r) => r.planId === "reads")?.week.done, 1);
+});
+
+test("pastWeekCountFor scales from minWeeks up to maxWeeks based on plan and entry history", () => {
+  assert.equal(pastWeekCountFor({ plans: [{ createdAt: now }], entries: [], now }), 4);
+  assert.equal(
+    pastWeekCountFor({
+      plans: [{ createdAt: "2026-08-18T12:00:00Z" }],
+      entries: [],
+      now,
+    }),
+    9,
+  );
+  assert.equal(
+    pastWeekCountFor({
+      plans: [{ createdAt: "2024-01-01T12:00:00Z" }],
+      entries: [],
+      now,
+    }),
+    26,
+  );
+});
+
+test("weeksRangeLabel formats same-month, cross-month, and cross-year week spans cleanly", () => {
+  const day = (key: string) => ({ key, isToday: false, isPast: false, items: [] });
+  assert.equal(weeksRangeLabel([[day("2026-10-04"), day("2026-10-10")], [day("2026-10-11"), day("2026-10-17")]], "2026-10-21"), "Oct");
+  assert.equal(weeksRangeLabel([[day("2026-10-25"), day("2026-10-31")], [day("2026-11-01"), day("2026-11-07")]], "2026-10-21"), "Oct – Nov");
+  assert.equal(weeksRangeLabel([[day("2025-12-21"), day("2025-12-27")], [day("2025-12-28"), day("2026-01-03")]], "2026-01-05"), "Dec 2025 – Jan 2026");
+  assert.equal(weeksRangeLabel([[day("2025-11-02"), day("2025-11-08")], [day("2025-11-09"), day("2025-11-15")]], "2026-01-05"), "Nov 2025");
 });

@@ -256,7 +256,7 @@ function HomePage() {
   // Show loader for unauthenticated users (prevents flash before redirect)
   if (!isLoaded || !isSignedIn) {
     return (
-      <div className="container mx-auto px-3 pt-3 pb-8 max-w-2xl space-y-4">
+      <div className="container mx-auto px-3 pt-3 pb-8 max-w-xl space-y-4">
         <div className="bg-muted ring-1 ring-border backdrop-blur-sm rounded-full py-2 px-4 shadow-sm">
           <div className="flex justify-between items-center">
             <div className="flex flex-row gap-1 items-center">
@@ -286,7 +286,7 @@ function HomePage() {
     (!hasLoadedUserData || !currentUser?.onboardingCompletedAt)
   ) {
     return (
-      <div className="container mx-auto px-3 pt-3 pb-8 max-w-2xl space-y-4">
+      <div className="container mx-auto px-3 pt-3 pb-8 max-w-xl space-y-4">
         {/* Header Skeleton */}
         <div className="bg-muted ring-1 ring-border backdrop-blur-sm rounded-full py-2 px-4 shadow-sm">
           <div className="flex justify-between items-center">
@@ -324,7 +324,7 @@ function HomePage() {
   }
 
   return (
-    <div className="container mx-auto px-3 pt-3 pb-8 max-w-2xl space-y-4">
+    <div className="container mx-auto px-3 pt-3 pb-8 max-w-xl space-y-4">
       <PullToRefresh
         onRefresh={async () => {
           await refetchAllData();

@@ -408,7 +408,7 @@ export function Sheet({ visible, title, onClose, children }: SheetProps) {
 export const s = StyleSheet.create({
   screen: {
     width: "100%",
-    maxWidth: 672,
+    maxWidth: Platform.OS === "web" ? 560 : 672,
     alignSelf: "center",
     padding: 16,
     paddingBottom: Platform.OS === "web" ? 100 : 24,
