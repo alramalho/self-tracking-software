@@ -66,7 +66,7 @@ test("buildMetricsCoachBanner explains why on cold start and surfaces strongest 
     findings: [],
     now,
   });
-  assert.match(emptyBanner.message, /10-second rating/);
+  assert.match(emptyBanner.message, /Rate 2–3 metrics a day/);
   assert.equal(emptyBanner.checkedInToday, false);
   assert.equal(emptyBanner.days.length, 7);
 
@@ -85,7 +85,7 @@ test("buildMetricsCoachBanner explains why on cold start and surfaces strongest 
     findings: [],
     now,
   });
-  assert.equal(coldBanner.badge, "2 / 7 days to unlock patterns");
+  assert.equal(coldBanner.badge, "2 of 7 check-ins");
   assert.equal(coldBanner.checkedInToday, true);
 
   const unlockedEntries = Array.from({ length: 8 }, (_, i) => ({
@@ -112,6 +112,6 @@ test("buildMetricsCoachBanner explains why on cold start and surfaces strongest 
     ],
     now,
   });
-  assert.equal(insightBanner.badge, "Oli · Pattern spotted");
+  assert.equal(insightBanner.badge, "Pattern spotted");
   assert.match(insightBanner.message, /\+32% higher on days you log Running/);
 });

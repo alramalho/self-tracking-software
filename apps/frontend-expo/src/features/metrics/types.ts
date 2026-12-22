@@ -106,5 +106,4 @@ export interface CoachMetricsBannerProps {
   coachPersonality?: string | null;
   model: CoachMetricsBannerModel;
   onCheckin: () => void;
-  onAskCoach: (prompt: string) => void;
 }

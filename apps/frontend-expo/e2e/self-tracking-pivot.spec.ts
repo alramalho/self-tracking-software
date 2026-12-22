@@ -7,6 +7,10 @@ for (const theme of ["DARK", "LIGHT"] as const) {
   test(`self-tracking pivot on main (${theme})`, async ({ page, request }) => {
     await request.post(`${API}/__reset`);
     await request.post(`${API}/__profile-design`);
+    await request.post(`${API}/__health`, {
+      headers: { Authorization: "Bearer local-e2e-token" },
+      data: {},
+    });
     await request.patch(`${API}/users/user`, {
       headers: { Authorization: "Bearer local-e2e-token" },
       data: { themeMode: theme },
@@ -52,7 +56,9 @@ for (const theme of ["DARK", "LIGHT"] as const) {
     await page.screenshot({ path: `${OUT}/checkin-${theme}.png` });
     await page.getByRole("button", { name: "Cancel" }).click();
 
-    // 2c. Scrolled inline Body & Sleep
+    // 2c. Scrolled inline Body & Sleep (connected Sleep Score + 2x2 vitals)
+    await expect(page.getByTestId("sleep-metric")).toBeVisible();
+    await expect(page.getByTestId("health-vitals")).toBeVisible();
     await page.getByTestId("metrics-health-view").scrollIntoViewIfNeeded();
     await page.waitForTimeout(250);
     await page.screenshot({ path: `${OUT}/metrics-health-${theme}.png` });

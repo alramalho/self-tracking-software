@@ -1,12 +1,22 @@
+import { useState } from "react";
 import { router } from "expo-router";
 import { Platform, Pressable, View } from "react-native";
-import { ChevronRight } from "lucide-react-native";
+import { ChevronRight, Moon } from "lucide-react-native";
 
-import { Button, Copy, Heading, Panel, Status, useColors } from "@/components/ui";
+import {
+  Button,
+  Copy,
+  Heading,
+  Panel,
+  Sheet,
+  Status,
+  useColors,
+} from "@/components/ui";
 import { Text } from "@/components/typography/Text";
+import { dateLabel } from "@/core/dates";
 
 import { useHealth } from "./HealthProvider";
-import { useHealthDailyMetrics } from "./queries";
+import { useHealthDailyMetrics, useSleepScores } from "./queries";
 import { SleepMetric } from "./sleep/SleepMetric";
 import { AppleLogoIcon } from "./HealthScreen";
 import {
@@ -27,7 +37,26 @@ const vitalColors: Record<HealthOverviewMetric, string> = {
   oxygen_saturation: "#3b82f6",
 };
 
-function VitalSparkline({ values, color }: { values: number[]; color: string }) {
+const shortVitalLabels: Record<HealthOverviewMetric, string> = {
+  resting_heart_rate: "Resting HR",
+  heart_rate_variability_sdnn: "HRV",
+  respiratory_rate: "Resp. Rate",
+  oxygen_saturation: "Blood Oxygen",
+};
+
+const SLEEP_INDIGO = "#818cf8";
+
+function SparkBars({
+  values,
+  color,
+  height = 24,
+  barWidth = 5,
+}: {
+  values: number[];
+  color: string;
+  height?: number;
+  barWidth?: number;
+}) {
   const max = Math.max(...values, 1);
   const min = Math.min(...values, 0);
   const span = Math.max(max - min, 1);
@@ -38,25 +67,165 @@ function VitalSparkline({ values, color }: { values: number[]; color: string }) 
       style={{
         flexDirection: "row",
         alignItems: "flex-end",
+        justifyContent: "flex-end",
         gap: 3,
-        height: 24,
-        width: 52,
+        height,
       }}
     >
       {values.map((value, index) => (
         <View
           key={`${value}-${index}`}
           style={{
-            flex: 1,
-            minHeight: 3,
-            height: 5 + ((value - min) / span) * 18,
+            width: barWidth,
+            minHeight: 4,
+            height: 6 + ((value - min) / span) * (height - 6),
             borderRadius: 3,
             backgroundColor: color,
-            opacity: index === values.length - 1 ? 1 : 0.4,
+            opacity: index === values.length - 1 ? 1 : 0.38,
           }}
         />
       ))}
     </View>
+  );
+}
+
+function SleepSummaryCard({ onOpenDetail }: { onOpenDetail: () => void }) {
+  const c = useColors();
+  const result = useSleepScores("7D");
+  const scores = result.data?.scores ?? [];
+  const latest = scores[0];
+  const asleepMinutes = Math.round(latest?.asleepMinutes ?? 0);
+  const hours = Math.floor(asleepMinutes / 60);
+  const mins = asleepMinutes % 60;
+  const spark = scores
+    .slice(0, 7)
+    .reverse()
+    .map((night) =>
+      night.total != null
+        ? night.total
+        : Math.max(10, Math.min(100, Math.round((night.asleepMinutes / 480) * 100))),
+    );
+
+  return (
+    <Pressable
+      testID="sleep-metric"
+      accessibilityRole="button"
+      accessibilityLabel="Sleep Score details"
+      onPress={onOpenDetail}
+      style={({ pressed }) => ({
+        backgroundColor: c.card,
+        borderWidth: 1,
+        borderColor: c.border,
+        borderRadius: 20,
+        padding: 15,
+        gap: 10,
+        opacity: pressed ? 0.78 : 1,
+      })}
+    >
+      <View
+        style={{
+          flexDirection: "row",
+          alignItems: "center",
+          justifyContent: "space-between",
+          gap: 8,
+        }}
+      >
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+          <Moon size={16} color={SLEEP_INDIGO} strokeWidth={2} />
+          <Text style={{ fontSize: 13, fontWeight: "600", color: c.text }}>
+            Sleep Score
+          </Text>
+        </View>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 2 }}>
+          <Text style={{ fontSize: 12, color: c.muted }}>
+            {latest ? dateLabel(latest.date) : "Waiting"}
+          </Text>
+          <ChevronRight size={14} color={c.muted} />
+        </View>
+      </View>
+
+      <View
+        style={{
+          flexDirection: "row",
+          alignItems: "flex-end",
+          justifyContent: "space-between",
+          gap: 12,
+        }}
+      >
+        <View style={{ flex: 1, minWidth: 0 }}>
+          {latest?.total != null ? (
+            <View
+              style={{ flexDirection: "row", alignItems: "baseline", gap: 5 }}
+            >
+              <Text
+                style={{
+                  fontSize: 34,
+                  fontWeight: "700",
+                  lineHeight: 38,
+                  color: c.text,
+                  fontVariant: ["tabular-nums"],
+                }}
+              >
+                {latest.total}
+              </Text>
+              <Text style={{ fontSize: 13, color: c.muted }}>/ 100</Text>
+            </View>
+          ) : latest ? (
+            <View
+              style={{ flexDirection: "row", alignItems: "baseline", gap: 6 }}
+            >
+              <Text
+                style={{
+                  fontSize: 28,
+                  fontWeight: "700",
+                  lineHeight: 34,
+                  color: c.text,
+                  fontVariant: ["tabular-nums"],
+                }}
+              >
+                {hours}h {mins}m
+              </Text>
+              <Text style={{ fontSize: 12, color: c.muted }}>
+                {latest.status === "learning" ? "learning" : "partial"}
+              </Text>
+            </View>
+          ) : (
+            <View
+              style={{ flexDirection: "row", alignItems: "baseline", gap: 5 }}
+            >
+              <Text
+                style={{
+                  fontSize: 30,
+                  fontWeight: "700",
+                  lineHeight: 36,
+                  color: c.text,
+                }}
+              >
+                —
+              </Text>
+              <Text style={{ fontSize: 13, color: c.muted }}>/ 100</Text>
+            </View>
+          )}
+          <Text
+            numberOfLines={1}
+            style={{ fontSize: 12, color: c.muted, marginTop: 4 }}
+          >
+            {latest
+              ? `${hours}h ${mins}m asleep · ${latest.awakenings} ${latest.awakenings === 1 ? "awakening" : "awakenings"}`
+              : "Syncs automatically from Apple Watch or Health"}
+          </Text>
+        </View>
+
+        {spark.length > 1 && (
+          <SparkBars
+            values={spark}
+            color={SLEEP_INDIGO}
+            height={30}
+            barWidth={6}
+          />
+        )}
+      </View>
+    </Pressable>
   );
 }
 
@@ -69,6 +238,7 @@ function VitalTile({
 }) {
   const c = useColors();
   const accent = vitalColors[metric.metric];
+  const label = shortVitalLabels[metric.metric] ?? metric.label;
   const latest = latestRecord(records, metric.metric);
   const baseline = baselineAverage(records, metric.metric);
   const values = sparkValues(records, metric.metric);
@@ -93,7 +263,7 @@ function VitalTile({
             numberOfLines={1}
             style={{ flex: 1, color: c.muted, fontSize: 12, fontWeight: "600" }}
           >
-            {metric.label}
+            {label}
           </Text>
           <View
             style={{
@@ -130,7 +300,7 @@ function VitalTile({
           >
             {latest ? formatBaseline(latest, baseline) : "Waiting"}
           </Text>
-          {values.length > 1 && <VitalSparkline values={values} color={accent} />}
+          {values.length > 1 && <SparkBars values={values} color={accent} />}
         </View>
       </View>
     </Panel>
@@ -141,6 +311,7 @@ export function HealthOverview() {
   const health = useHealth();
   const c = useColors();
   const daily = useHealthDailyMetrics();
+  const [sleepDetailOpen, setSleepDetailOpen] = useState(false);
   const records = daily.data?.metrics ?? [];
   const hasImportedData =
     !!health.status?.importStats.dailyMetricCount ||
@@ -216,7 +387,7 @@ export function HealthOverview() {
   }
 
   return (
-    <View style={{ gap: 14 }} testID="metrics-health-view">
+    <View style={{ gap: 12 }} testID="metrics-health-view">
       <View
         style={{
           flexDirection: "row",
@@ -228,7 +399,7 @@ export function HealthOverview() {
         <Copy muted>{source}</Copy>
       </View>
 
-      <SleepMetric />
+      <SleepSummaryCard onOpenDetail={() => setSleepDetailOpen(true)} />
 
       <View
         testID="health-vitals"
@@ -287,6 +458,14 @@ export function HealthOverview() {
           <ChevronRight size={15} color={c.accent} />
         </View>
       </Pressable>
+
+      <Sheet
+        visible={sleepDetailOpen}
+        title="Sleep score"
+        onClose={() => setSleepDetailOpen(false)}
+      >
+        <SleepMetric />
+      </Sheet>
     </View>
   );
 }

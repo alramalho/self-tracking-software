@@ -2,7 +2,7 @@ import { Reveal } from "@/components/reveal/Reveal";
 import { MetricInsights } from "./MetricInsights";
 import { useRefresh } from "@/data/useRefresh";
 import { useEffect, useMemo, useState } from "react";
-import { Pressable, View } from "react-native";
+import { Pressable, ScrollView, View } from "react-native";
 import { router, useLocalSearchParams } from "expo-router";
 import { Text } from "@/components/typography/Text";
 import { Plus, HeartPulse } from "lucide-react-native";
@@ -30,7 +30,6 @@ import {
 import { api } from "@/data/api";
 import {
   activityFindings,
-  metricSummary,
   sleepFinding,
   validRatings,
 } from "./model";
@@ -52,6 +51,15 @@ const SUGGESTED_METRICS = [
   { emoji: "😮‍💨", title: "Stress" },
   { emoji: "😴", title: "Rested" },
 ];
+
+const pill = {
+  minHeight: 40,
+  paddingHorizontal: 14,
+  borderRadius: 20,
+  borderWidth: 1,
+  alignItems: "center",
+  justifyContent: "center",
+} as const;
 
 export default function MetricsScreen() {
   const metrics = useMetrics();
@@ -183,21 +191,7 @@ export default function MetricsScreen() {
           if (metrics.data?.length) setCheckin(true);
           else start.mutate();
         }}
-        onAskCoach={(prompt) =>
-          router.push({ pathname: "/messages", params: { prompt } })
-        }
       />
-
-      <View
-        style={{
-          flexDirection: "row",
-          alignItems: "center",
-          justifyContent: "space-between",
-        }}
-      >
-        <Heading>Your Metrics</Heading>
-        <Copy muted>7-day avg</Copy>
-      </View>
 
       <Status
         loading={metrics.isPending || entries.isPending}
@@ -222,128 +216,58 @@ export default function MetricsScreen() {
         </Panel>
       )}
 
-      <Reveal
-        id="metrics-selector"
-        delay={50}
-        style={{
-          flexDirection: "row",
-          flexWrap: "wrap",
-          justifyContent: "space-between",
-          rowGap: 10,
-        }}
-      >
-        {metrics.data?.map((m) => {
-          const summary = metricSummary(
-            entries.data?.filter((entry) => entry.metricId === m.id) ?? [],
-          );
-          const isSelected = selected === m.id;
-          const trendLabel =
-            summary.trend !== null && Math.abs(summary.trend) >= 1
-              ? `${summary.trend >= 0 ? "+" : "–"}${Math.round(Math.abs(summary.trend))}%`
-              : null;
-          return (
+      {!!metrics.data?.length && (
+        <Reveal id="metrics-selector" delay={50}>
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            style={{ marginHorizontal: -16 }}
+            contentContainerStyle={{ paddingHorizontal: 16, gap: 8 }}
+          >
+            {metrics.data.map((m) => {
+              const isSelected = selected === m.id;
+              return (
+                <Pressable
+                  key={m.id}
+                  accessibilityRole="button"
+                  accessibilityLabel={m.title}
+                  accessibilityState={{ selected: isSelected }}
+                  onPress={() => setSelected(m.id)}
+                  style={({ pressed }) => ({
+                    ...pill,
+                    borderColor: isSelected ? c.selectedBorder : c.border,
+                    backgroundColor: isSelected ? c.selectedBg : c.card,
+                    opacity: pressed ? 0.72 : 1,
+                  })}
+                >
+                  <Text
+                    style={{
+                      fontSize: 15,
+                      color: isSelected ? c.text : c.muted,
+                      fontWeight: isSelected ? "600" : "500",
+                    }}
+                  >
+                    {m.emoji} {m.title}
+                  </Text>
+                </Pressable>
+              );
+            })}
             <Pressable
-              key={m.id}
               accessibilityRole="button"
-              accessibilityLabel={m.title}
-              accessibilityState={{ selected: isSelected }}
-              onPress={() => setSelected(m.id)}
+              accessibilityLabel="Add Metric"
+              onPress={() => setAddingMetric(true)}
               style={({ pressed }) => ({
-                width: "48.3%",
-                padding: 13,
-                borderRadius: 18,
-                borderWidth: 1.5,
-                borderColor: isSelected ? c.selectedBorder : c.border,
-                backgroundColor: isSelected ? c.selectedBg : c.card,
-                gap: 8,
+                ...pill,
+                borderStyle: "dashed",
+                borderColor: c.border,
                 opacity: pressed ? 0.72 : 1,
               })}
             >
-              <View
-                style={{
-                  flexDirection: "row",
-                  alignItems: "center",
-                  justifyContent: "space-between",
-                }}
-              >
-                <Text style={{ fontSize: 24 }}>{m.emoji}</Text>
-                {trendLabel ? (
-                  <Text
-                    style={{
-                      fontSize: 12,
-                      fontWeight: "600",
-                      color:
-                        summary.trend! >= 0
-                          ? "#22c55e"
-                          : c.dark
-                            ? "#f87171"
-                            : "#dc2626",
-                    }}
-                  >
-                    {trendLabel}
-                  </Text>
-                ) : (
-                  <Text style={{ fontSize: 12, color: c.muted }}>
-                    {summary.count} logs
-                  </Text>
-                )}
-              </View>
-              <View style={{ gap: 2 }}>
-                <Text
-                  numberOfLines={1}
-                  style={{ fontSize: 14, fontWeight: "600", color: c.text }}
-                >
-                  {m.title}
-                </Text>
-                <View
-                  style={{
-                    flexDirection: "row",
-                    alignItems: "baseline",
-                    gap: 4,
-                  }}
-                >
-                  <Text
-                    style={{
-                      fontSize: 22,
-                      fontWeight: "700",
-                      color: c.text,
-                      fontVariant: ["tabular-nums"],
-                    }}
-                  >
-                    {summary.currentAverage !== null
-                      ? summary.currentAverage.toFixed(1)
-                      : "—"}
-                  </Text>
-                  <Text style={{ fontSize: 12, color: c.muted }}>/ 5</Text>
-                </View>
-              </View>
+              <Plus size={18} color={c.muted} />
             </Pressable>
-          );
-        })}
-
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Add Metric"
-          onPress={() => setAddingMetric(true)}
-          style={({ pressed }) => ({
-            width: "48.3%",
-            minHeight: 106,
-            borderRadius: 18,
-            borderWidth: 1.5,
-            borderStyle: "dashed",
-            borderColor: c.border,
-            alignItems: "center",
-            justifyContent: "center",
-            gap: 6,
-            opacity: pressed ? 0.72 : 1,
-          })}
-        >
-          <Plus size={24} color={c.muted} />
-          <Text style={{ fontSize: 13, fontWeight: "600", color: c.muted }}>
-            Add metric
-          </Text>
-        </Pressable>
-      </Reveal>
+          </ScrollView>
+        </Reveal>
+      )}
 
       {metric && (
         <View key={metric.id} style={{ gap: 16 }}>

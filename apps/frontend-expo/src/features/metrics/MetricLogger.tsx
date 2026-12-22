@@ -9,7 +9,7 @@ import { dayKey } from "@/core/dates";
 import { api } from "@/data/api";
 import type { MetricLoggerProps } from "./types";
 
-const DEFAULT_RATING = 4;
+const DEFAULT_RATING = 3;
 
 export function MetricLogger({ onClose, title }: MetricLoggerProps) {
   const metrics = useMetrics();

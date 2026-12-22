@@ -37,12 +37,13 @@ export function buildMetricsCoachBanner({
     };
   });
   const checkedInToday = loggedDays.has(todayKey);
+  const loggedThisWeek = days.filter((d) => d.logged).length;
 
   if (totalMetrics === 0) {
     return {
-      badge: `${coachName} · Daily check-in`,
+      badge: "Daily check-in",
       message:
-        "Pick 2–3 daily check-ins. A 10-second rating lets me uncover which activities and sleep nights actually move your numbers.",
+        "Rate 2–3 metrics a day so we can see which activities and sleep nights move them.",
       askPrompt: "Help me pick the best daily metrics to track for my goals.",
       checkedInToday,
       days,
@@ -55,11 +56,11 @@ export function buildMetricsCoachBanner({
   if (count < MIN_CHECKINS) {
     const remaining = MIN_CHECKINS - count;
     return {
-      badge: `${count} / ${MIN_CHECKINS} days to unlock patterns`,
+      badge: `${count} of ${MIN_CHECKINS} check-ins`,
       message:
         count === 0
-          ? `Log how you feel once a day — after ${MIN_CHECKINS} check-ins I'll show what boosts your ${metricName} (and share it with any AI coach you connect).`
-          : `${remaining} more ${remaining === 1 ? "check-in" : "check-ins"} unlocks which activities and sleep patterns actually move your ${metricName}.`,
+          ? "Rate how today feels — after 7 check-ins, patterns show up here."
+          : `${remaining} more ${remaining === 1 ? "check-in" : "check-ins"} to see what moves your ${metricName.toLowerCase()}.`,
       askPrompt: `How should I use daily ${metricName.toLowerCase()} check-ins to spot patterns?`,
       checkedInToday,
       days,
@@ -86,10 +87,10 @@ export function buildMetricsCoachBanner({
     const direction = strongSleep.difference! >= 0 ? "higher" : "lower";
     const diffText =
       strongSleep.higherAverage !== null && strongSleep.lowerAverage !== null
-        ? `Nights scoring 80+ average ${strongSleep.higherAverage.toFixed(1)} ${metricName} vs ${strongSleep.lowerAverage.toFixed(1)} after other nights.`
-        : `Your ${metricName} averages ${pct}% ${direction} after better sleep nights.`;
+        ? `Nights scoring 80+ average ${strongSleep.higherAverage.toFixed(1)} ${metricName.toLowerCase()} vs ${strongSleep.lowerAverage.toFixed(1)} on other nights.`
+        : `${metricName} averages ${pct}% ${direction} after better sleep nights.`;
     return {
-      badge: `${coachName} · Pattern spotted`,
+      badge: "Pattern spotted",
       message: diffText,
       askPrompt: `My ${metricName} changes with sleep (${diffText}). What should I adjust this week?`,
       checkedInToday,
@@ -101,9 +102,9 @@ export function buildMetricsCoachBanner({
     const pct = Math.round(Math.abs(topActivity.difference!) * 100);
     const sign = topActivity.difference! >= 0 ? "+" : "–";
     const direction = topActivity.difference! >= 0 ? "higher" : "lower";
-    const message = `Your ${metricName} averages ${sign}${pct}% ${direction} on days you log ${topActivity.activity.title}.`;
+    const message = `${metricName} averages ${sign}${pct}% ${direction} on days you log ${topActivity.activity.title}.`;
     return {
-      badge: `${coachName} · Pattern spotted`,
+      badge: "Pattern spotted",
       message,
       askPrompt: `Let's look at why ${topActivity.activity.title} pairs with ${sign}${pct}% ${direction} ${metricName}.`,
       checkedInToday,
@@ -112,10 +113,10 @@ export function buildMetricsCoachBanner({
   }
 
   return {
-    badge: `${coachName} · Tracking ${metricName}`,
+    badge: checkedInToday ? "Checked in today" : "Daily check-in",
     message: checkedInToday
-      ? `Checked in today. Keep logging ${metricName.toLowerCase()} alongside your activities to sharpen your personal patterns.`
-      : `A quick check-in keeps your ${metricName.toLowerCase()} trends and activity findings fresh for you and your coach.`,
+      ? `${loggedThisWeek} of 7 days logged this week.`
+      : `Rate how today feels — powers your trends and ${coachName}'s feedback.`,
     askPrompt: `Review my recent ${metricName.toLowerCase()} check-ins and tell me what stands out.`,
     checkedInToday,
     days,

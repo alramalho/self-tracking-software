@@ -1,7 +1,6 @@
-import { Check } from "lucide-react-native";
-import { Image, Pressable, View } from "react-native";
+import { Image, View } from "react-native";
 import { Text } from "@/components/typography/Text";
-import { Panel, useColors } from "@/components/ui";
+import { Button, useColors } from "@/components/ui";
 import { coachAvatar } from "@/features/coach/avatar";
 import type { CoachMetricsBannerProps } from "./types";
 
@@ -9,128 +8,97 @@ export function CoachMetricsBanner({
   coachPersonality,
   model,
   onCheckin,
-  onAskCoach,
 }: CoachMetricsBannerProps) {
   const c = useColors();
   const strategist = coachPersonality === "STRATEGIST";
 
   return (
-    <Panel
+    <View
       testID="metrics-coach-banner"
-      style={{ padding: 14, borderRadius: 20, gap: 12 }}
+      style={{
+        padding: 18,
+        borderRadius: 20,
+        gap: 14,
+        backgroundColor: c.dark ? "#18181b" : "#ffffff",
+        borderWidth: 1,
+        borderColor: c.dark ? "rgba(255,255,255,0.08)" : "rgba(0,0,0,0.06)",
+        shadowColor: "#000",
+        shadowOffset: { width: 0, height: 10 },
+        shadowOpacity: c.dark ? 0.5 : 0.08,
+        shadowRadius: 20,
+        elevation: 6,
+      }}
     >
-      <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 10 }}>
-        <Image
-          source={coachAvatar(strategist)}
-          style={{ width: 40, height: 40 }}
-          resizeMode="contain"
-        />
-        <View style={{ flex: 1, gap: 4 }}>
-          <View
-            style={{
-              flexDirection: "row",
-              alignItems: "center",
-              justifyContent: "space-between",
-              gap: 8,
-            }}
-          >
-            <Text
-              numberOfLines={1}
-              style={{
-                flex: 1,
-                fontSize: 12,
-                fontWeight: "600",
-                color: c.accent,
-              }}
-            >
-              {model.badge}
-            </Text>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Ask coach about metrics"
-              onPress={() => onAskCoach(model.askPrompt)}
-              hitSlop={8}
-            >
-              <Text style={{ fontSize: 12, color: c.muted, fontWeight: "500" }}>
-                Ask coach ›
-              </Text>
-            </Pressable>
-          </View>
-          <Text style={{ fontSize: 14, lineHeight: 20, color: c.text }}>
-            {model.message}
-          </Text>
-        </View>
-      </View>
-
       <View
         style={{
           flexDirection: "row",
           alignItems: "center",
           justifyContent: "space-between",
           gap: 10,
-          paddingTop: 10,
-          borderTopWidth: 1,
-          borderTopColor: c.border,
         }}
       >
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-          {model.days.map((day) => (
-            <View key={day.key} style={{ alignItems: "center", gap: 3 }}>
-              <View
-                style={{
-                  width: 22,
-                  height: 22,
-                  borderRadius: 11,
-                  borderWidth: 1.5,
-                  borderColor: day.logged ? "#22c55e" : c.muted,
-                  backgroundColor: day.logged ? "#22c55e" : "transparent",
-                  alignItems: "center",
-                  justifyContent: "center",
-                }}
-              >
-                {day.logged && <Check size={12} color="white" strokeWidth={2.5} />}
-              </View>
-              <Text
-                style={{
-                  fontSize: 10,
-                  fontWeight: day.isToday ? "600" : "400",
-                  color: day.isToday ? c.text : c.muted,
-                }}
-              >
-                {day.label}
-              </Text>
-            </View>
-          ))}
-        </View>
-
-        <Pressable
-          testID="metrics-checkin-button"
-          accessibilityRole="button"
-          accessibilityLabel={
-            model.checkedInToday ? "Log another check-in" : "Log Check-in"
-          }
-          onPress={onCheckin}
-          style={({ pressed }) => ({
-            minHeight: 38,
-            paddingHorizontal: 14,
-            borderRadius: 12,
-            backgroundColor: model.checkedInToday ? c.soft : c.accent,
+        <View
+          style={{
+            flexDirection: "row",
             alignItems: "center",
-            justifyContent: "center",
-            opacity: pressed ? 0.72 : 1,
-          })}
+            gap: 10,
+            flex: 1,
+            minWidth: 0,
+          }}
         >
+          <Image
+            source={coachAvatar(strategist)}
+            style={{ width: 30, height: 30 }}
+            resizeMode="contain"
+          />
           <Text
+            numberOfLines={1}
             style={{
-              fontSize: 13,
-              fontWeight: "600",
-              color: model.checkedInToday ? c.text : "white",
+              flex: 1,
+              fontSize: 16,
+              fontWeight: "700",
+              color: c.text,
             }}
           >
-            {model.checkedInToday ? "Checked in ✓" : "Check in"}
+            {model.badge}
           </Text>
-        </Pressable>
+        </View>
+
+        <View
+          accessibilityLabel={`${model.days.filter((d) => d.logged).length} of 7 days checked in`}
+          style={{ flexDirection: "row", alignItems: "center", gap: 5 }}
+        >
+          {model.days.map((day) => (
+            <View
+              key={day.key}
+              style={{
+                width: 8,
+                height: 8,
+                borderRadius: 4,
+                backgroundColor: day.logged
+                  ? "#22c55e"
+                  : day.isToday
+                    ? "transparent"
+                    : c.border,
+                borderWidth: !day.logged && day.isToday ? 1.5 : 0,
+                borderColor: c.accent,
+              }}
+            />
+          ))}
+        </View>
       </View>
-    </Panel>
+
+      <Text style={{ fontSize: 14, lineHeight: 20, color: c.muted }}>
+        {model.message}
+      </Text>
+
+      <Button
+        testID="metrics-checkin-button"
+        secondary={model.checkedInToday}
+        onPress={onCheckin}
+      >
+        {model.checkedInToday ? "Update today's check-in" : "Check in"}
+      </Button>
+    </View>
   );
 }
