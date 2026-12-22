@@ -5,14 +5,16 @@ import { useEffect, useMemo, useState } from "react";
 import { Pressable, View, useWindowDimensions } from "react-native";
 import { Text } from "@/components/typography/Text";
 import { useLocalSearchParams, router } from "expo-router";
-import { useActivities, useEntries } from "@/data/queries";
+import { useActivities, useEntries, useMetrics } from "@/data/queries";
 import { IconButton, Screen, Status, useColors } from "@/components/ui";
 import { goBack } from "@/core/navigation";
 import type { Activity } from "@/core/types";
 import { Logger } from "./Logger";
 import { ActivityEditor } from "./ActivityEditor";
+import { QuickTrackButton } from "./QuickTrackButton";
+import { QuickTrackDrawer } from "./QuickTrackDrawer";
+import { MetricLogger } from "@/features/metrics/MetricLogger";
 import { VoiceLogDrawer } from "@/features/voice-log/VoiceLogDrawer";
-import { VoiceMicButton } from "@/features/voice-log/VoiceMicButton";
 import { usePendingVoiceLog } from "@/features/voice-log/usePendingVoiceLog";
 import { OfflineBanner } from "@/features/offline/OfflineBanner";
 import { OfflineStatus } from "@/features/offline/OfflineStatus";
@@ -21,6 +23,7 @@ import type { LogScreenProps } from "./types";
 export default function LogScreen({ showBack = false }: LogScreenProps = {}) {
   const activities = useActivities();
   const entries = useEntries();
+  const metrics = useMetrics();
   const c = useColors();
   const { refresh, refreshing } = useRefresh("activities", "activity-entries");
   const { width } = useWindowDimensions();
@@ -28,6 +31,8 @@ export default function LogScreen({ showBack = false }: LogScreenProps = {}) {
   const tileWidth = (Math.min(width, 672) - 32 - (cols - 1) * 16) / cols;
   const [selected, setSelected] = useState<Activity>();
   const [editing, setEditing] = useState<Activity | null>();
+  const [quickTrackOpen, setQuickTrackOpen] = useState(false);
+  const [checkinOpen, setCheckinOpen] = useState(false);
   const [voiceLogOpen, setVoiceLogOpen] = useState(false);
   const pendingVoice = usePendingVoiceLog();
   const { activityId, date } = useLocalSearchParams<{
@@ -171,7 +176,27 @@ export default function LogScreen({ showBack = false }: LogScreenProps = {}) {
         />
       )}
     </Screen>
-    <VoiceMicButton pending={!!pendingVoice.draft} onPress={() => setVoiceLogOpen(true)} />
+    <QuickTrackButton
+      pending={!!pendingVoice.draft}
+      onPress={() => setQuickTrackOpen(true)}
+    />
+    {quickTrackOpen && (
+      <QuickTrackDrawer
+        activities={activities.data ?? []}
+        entries={entries.data ?? []}
+        pendingVoice={!!pendingVoice.draft}
+        hasMetrics={!!metrics.data?.length}
+        onVoiceNote={() => setVoiceLogOpen(true)}
+        onCheckIn={() => {
+          if (metrics.data?.length) setCheckinOpen(true);
+          else router.push("/(tabs)/metrics");
+        }}
+        onSelectActivity={setSelected}
+        onCreateActivity={() => setEditing(null)}
+        onClose={() => setQuickTrackOpen(false)}
+      />
+    )}
+    {checkinOpen && <MetricLogger onClose={() => setCheckinOpen(false)} />}
     {voiceLogOpen && (
       <VoiceLogDrawer
         autoStart

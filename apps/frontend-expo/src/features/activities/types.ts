@@ -10,6 +10,22 @@ export interface RecentActivitiesRailProps {
   onCreate: () => void;
   onSeeAll: () => void;
 }
+export interface QuickTrackButtonProps {
+  /** A voice note draft is waiting for review. */
+  pending?: boolean;
+  onPress: () => void;
+}
+export interface QuickTrackDrawerProps {
+  activities: Activity[];
+  entries: ActivityEntry[];
+  pendingVoice: boolean;
+  hasMetrics: boolean;
+  onVoiceNote: () => void;
+  onCheckIn: () => void;
+  onSelectActivity: (activity: Activity) => void;
+  onCreateActivity: () => void;
+  onClose: () => void;
+}
 export interface LoggerProps {
   activity: Activity;
   initialDate?: Date;

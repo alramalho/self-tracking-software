@@ -12,21 +12,24 @@ import { Text } from "@/components/typography/Text";
 import { router, useLocalSearchParams } from "expo-router";
 import { planWeekStatus } from "@tsw/prisma/follow-through/pace";
 import { Copy, Screen, Status, useColors } from "@/components/ui";
-import { useActivities, useEntries, usePlans } from "@/data/queries";
+import { useActivities, useEntries, useMetrics, usePlans } from "@/data/queries";
 import { useFollowThrough } from "@/features/follow-through/api";
 import { OfflineBanner } from "@/features/offline/OfflineBanner";
 import { OfflineStatus } from "@/features/offline/OfflineStatus";
 import { RecentActivitiesRail } from "@/features/activities/RecentActivitiesRail";
 import { Logger } from "@/features/activities/Logger";
 import { ActivityEditor } from "@/features/activities/ActivityEditor";
+import { QuickTrackButton } from "@/features/activities/QuickTrackButton";
+import { QuickTrackDrawer } from "@/features/activities/QuickTrackDrawer";
+import { MetricLogger } from "@/features/metrics/MetricLogger";
 import { VoiceLogDrawer } from "@/features/voice-log/VoiceLogDrawer";
-import { VoiceMicButton } from "@/features/voice-log/VoiceMicButton";
 import { usePendingVoiceLog } from "@/features/voice-log/usePendingVoiceLog";
 import { PlanCard } from "./PlanCard";
 
 export default function PlansScreen() {
   const plans = usePlans();
   const activities = useActivities();
+  const metrics = useMetrics();
   const client = useQueryClient();
   const entries = useEntries();
   const unavailableDays = useFollowThrough().data?.state.unavailableDays;
@@ -39,6 +42,8 @@ export default function PlansScreen() {
   const [selected, setSelected] = useState<string | undefined>(selectedPlan);
   const [loggingActivity, setLoggingActivity] = useState<Activity>();
   const [editingActivity, setEditingActivity] = useState<Activity | null>();
+  const [quickTrackOpen, setQuickTrackOpen] = useState(false);
+  const [checkinOpen, setCheckinOpen] = useState(false);
   const [voiceLogOpen, setVoiceLogOpen] = useState(false);
 
   useEffect(() => {
@@ -232,10 +237,27 @@ export default function PlansScreen() {
         )}
       </Screen>
 
-      <VoiceMicButton
+      <QuickTrackButton
         pending={!!pendingVoice.draft}
-        onPress={() => setVoiceLogOpen(true)}
+        onPress={() => setQuickTrackOpen(true)}
       />
+
+      {quickTrackOpen && (
+        <QuickTrackDrawer
+          activities={activities.data ?? []}
+          entries={entries.data ?? []}
+          pendingVoice={!!pendingVoice.draft}
+          hasMetrics={!!metrics.data?.length}
+          onVoiceNote={() => setVoiceLogOpen(true)}
+          onCheckIn={() => {
+            if (metrics.data?.length) setCheckinOpen(true);
+            else router.push("/(tabs)/metrics");
+          }}
+          onSelectActivity={setLoggingActivity}
+          onCreateActivity={() => setEditingActivity(null)}
+          onClose={() => setQuickTrackOpen(false)}
+        />
+      )}
 
       {loggingActivity && (
         <Logger
@@ -254,6 +276,7 @@ export default function PlansScreen() {
           onClose={() => setEditingActivity(undefined)}
         />
       )}
+      {checkinOpen && <MetricLogger onClose={() => setCheckinOpen(false)} />}
       {voiceLogOpen && (
         <VoiceLogDrawer
           autoStart

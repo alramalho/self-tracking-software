@@ -17,8 +17,26 @@ for (const theme of ["DARK", "LIGHT"] as const) {
     await page.goto("/plans");
     await expect(page.getByTestId("plans-screen")).toBeVisible();
     await expect(page.getByTestId("recent-activities-rail")).toBeVisible();
+    await expect(page.getByTestId("quick-track-fab")).toBeVisible();
+    await expect(page.getByTestId("voice-mic")).toHaveCount(0);
     await page.waitForTimeout(400);
     await page.screenshot({ path: `${OUT}/track-${theme}.png` });
+
+    // 1b. Tap principal '+' button -> QuickTrackDrawer with Voice note top-level option & manual activities
+    await page.getByTestId("quick-track-fab").click();
+    await expect(page.getByTestId("quick-track-drawer")).toBeVisible();
+    await expect(page.getByTestId("quick-track-voice-note")).toBeVisible();
+    await expect(page.getByTestId("quick-track-checkin")).toBeVisible();
+    await expect(page.getByTestId("quick-track-new-activity")).toBeVisible();
+    await page.waitForTimeout(350);
+    await page.screenshot({ path: `${OUT}/quick-track-${theme}.png` });
+
+    // 1c. Tapping a manual activity opens the manual Logger drawer
+    await page.locator('[data-testid^="quick-track-activity-"]').first().click();
+    await expect(page.getByTestId("activity-logging-drawer")).toBeVisible();
+    await page.waitForTimeout(300);
+    await page.getByRole("button", { name: "Close" }).click();
+    await expect(page.getByTestId("activity-logging-drawer")).toHaveCount(0);
 
     // 2. Metrics tab (Coach banner + 2-col metrics + inline Apple Health)
     await page.getByTestId("nav-metrics").click();
