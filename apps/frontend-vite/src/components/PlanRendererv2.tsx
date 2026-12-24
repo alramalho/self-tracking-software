@@ -21,21 +21,16 @@ const PlanProgressStrip = ({ plan }: PlanProgressStripProps) => {
   const { activityEntries } = useActivities();
   const followThrough = useFollowThrough();
   const currentWeek = plan.progress?.weeks?.find((week) => isSameWeek(new Date(week.startDate), new Date()));
-  if (!currentWeek || !plan.progress?.achievement) return null;
-  const totalPlanned =
-    typeof currentWeek.plannedActivities === "number"
+  if (!plan.progress?.achievement) return null;
+  const fallbackPlanned =
+    typeof currentWeek?.plannedActivities === "number"
       ? currentWeek.plannedActivities
-      : (currentWeek.plannedActivities?.length ?? 0);
-  const totalCompleted = new Set(
-    (currentWeek.completedActivities || []).map((entry: { datetime?: Date | string; date?: Date | string }) =>
-      format(new Date(entry.datetime ?? entry.date ?? 0), "yyyy-MM-dd"),
-    ),
-  ).size;
-  const weekStatus = planWeekStatus({
+      : (currentWeek?.plannedActivities?.length ?? 0);
+  const weekSummary = planWeekStatus({
     plan: {
       id: plan.id,
       outlineType: plan.outlineType,
-      timesPerWeek: totalPlanned || plan.timesPerWeek,
+      timesPerWeek: fallbackPlanned || plan.timesPerWeek,
       createdAt: plan.createdAt,
       finishingDate: plan.finishingDate,
       isPaused: plan.isPaused,
@@ -45,7 +40,17 @@ const PlanProgressStrip = ({ plan }: PlanProgressStripProps) => {
     },
     entries: activityEntries ?? [],
     unavailableDays: followThrough.data?.state.unavailableDays,
-  }).status;
+  });
+  const totalPlanned = weekSummary.target || fallbackPlanned;
+  if (!currentWeek && totalPlanned <= 0) return null;
+  const totalCompleted = activityEntries
+    ? weekSummary.doneDays
+    : new Set(
+        (currentWeek?.completedActivities || []).map((entry: { datetime?: Date | string; date?: Date | string }) =>
+          format(new Date(entry.datetime ?? entry.date ?? 0), "yyyy-MM-dd"),
+        ),
+      ).size;
+  const weekStatus = weekSummary.status;
   const weekGoalIcon =
     weekStatus === "off_track" ? (
       <CircleX size={19} className="text-red-500" />

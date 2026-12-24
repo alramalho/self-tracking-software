@@ -42,9 +42,10 @@ export function RecentActivitiesRail({
           flexDirection: "row",
           alignItems: "center",
           justifyContent: "space-between",
+          paddingHorizontal: 2,
         }}
       >
-        <Text style={{ color: c.text, fontSize: 18, fontWeight: "700" }}>
+        <Text style={{ color: c.muted, fontSize: 13, fontWeight: "600" }}>
           Quick log
         </Text>
         <Pressable
@@ -53,13 +54,13 @@ export function RecentActivitiesRail({
           onPress={onSeeAll}
           hitSlop={8}
           style={({ pressed }) => ({
-            minHeight: 36,
+            minHeight: 28,
             justifyContent: "center",
-            opacity: pressed ? 0.65 : 1,
+            opacity: pressed ? 0.6 : 1,
           })}
         >
-          <Text style={{ color: c.accent, fontSize: 14, fontWeight: "600" }}>
-            See all
+          <Text style={{ color: c.muted, fontSize: 13, fontWeight: "500" }}>
+            See all ›
           </Text>
         </Pressable>
       </View>
@@ -86,12 +87,12 @@ export function RecentActivitiesRail({
               onLongPress={() => onEdit(activity)}
               style={({ pressed }) => ({
                 width: cardWidth,
-                padding: 14,
+                padding: 12,
                 borderRadius: radii.card,
                 borderWidth: 1,
                 borderColor: c.border,
                 backgroundColor: c.card,
-                gap: 8,
+                gap: 6,
                 opacity: pressed ? 0.72 : 1,
               })}
             >
@@ -103,12 +104,12 @@ export function RecentActivitiesRail({
                   gap: 6,
                 }}
               >
-                <Text style={{ fontSize: 28 }}>{activity.emoji}</Text>
+                <Text style={{ fontSize: 24 }}>{activity.emoji}</Text>
                 {pace && (
                   <Text
                     style={{
-                      color: c.accent,
-                      fontSize: 12,
+                      color: c.muted,
+                      fontSize: 11,
                       fontWeight: "600",
                       fontVariant: ["tabular-nums"],
                     }}
@@ -117,10 +118,10 @@ export function RecentActivitiesRail({
                   </Text>
                 )}
               </View>
-              <View style={{ gap: 2 }}>
+              <View style={{ gap: 1 }}>
                 <Text
                   numberOfLines={1}
-                  style={{ color: c.text, fontSize: 15, fontWeight: "600" }}
+                  style={{ color: c.text, fontSize: 14, fontWeight: "600" }}
                 >
                   {activity.title}
                 </Text>
@@ -136,21 +137,21 @@ export function RecentActivitiesRail({
           accessibilityLabel="Add new activity"
           onPress={onCreate}
           style={({ pressed }) => ({
-            width: Math.round(cardWidth * 0.82),
-            padding: 14,
+            width: Math.round(cardWidth * 0.78),
+            padding: 12,
             borderRadius: radii.card,
-            borderWidth: 2,
+            borderWidth: 1.5,
             borderStyle: "dashed",
             borderColor: c.border,
-            backgroundColor: c.soft,
+            backgroundColor: "transparent",
             alignItems: "center",
             justifyContent: "center",
-            gap: 6,
+            gap: 4,
             opacity: pressed ? 0.72 : 1,
           })}
         >
-          <Plus size={24} color={c.muted} strokeWidth={1.8} />
-          <Text style={{ color: c.muted, fontSize: 13, fontWeight: "600" }}>
+          <Plus size={20} color={c.muted} strokeWidth={1.8} />
+          <Text style={{ color: c.muted, fontSize: 12, fontWeight: "600" }}>
             New
           </Text>
         </Pressable>

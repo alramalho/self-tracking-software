@@ -24,6 +24,7 @@ import {
   getPlanDomainLabel,
 } from "@/utils/coachPlanDisplay";
 import { getPlanStateVisuals } from "@/utils/planState";
+import { planWeekStatus } from "@tsw/prisma/follow-through/pace";
 
 interface ComingUpSectionProps {
   sessions: any[];
@@ -229,10 +230,29 @@ export const PlanProgressCard: React.FC<PlanProgressCardProps> = ({
 
   if (!currentWeek) return null;
 
-  const totalPlannedActivities =
+  const fallbackPlanned =
     plan.outlineType === "TIMES_PER_WEEK"
       ? (currentWeek.plannedActivities as number)
       : (currentWeek.plannedActivities as any[])?.length || 0;
+
+  const liveWeek = !isDemo
+    ? planWeekStatus({
+        plan: {
+          id: plan.id,
+          outlineType: plan.outlineType,
+          timesPerWeek: fallbackPlanned || plan.timesPerWeek,
+          createdAt: plan.createdAt,
+          finishingDate: plan.finishingDate,
+          isPaused: plan.isPaused,
+          pauseHistory: (plan as { pauseHistory?: unknown }).pauseHistory,
+          activities: plan.activities,
+          sessions: plan.sessions,
+        },
+        entries: activityEntries ?? [],
+      })
+    : null;
+
+  const totalPlannedActivities = liveWeek?.target || fallbackPlanned;
 
   const uniqueDaysWithActivities = new Set(
     currentWeek.completedActivities.map((entry: any) => {
@@ -240,7 +260,9 @@ export const PlanProgressCard: React.FC<PlanProgressCardProps> = ({
     })
   );
 
-  const totalCompletedActivities = uniqueDaysWithActivities.size;
+  const totalCompletedActivities = liveWeek
+    ? liveWeek.doneDays
+    : uniqueDaysWithActivities.size;
 
   const firstUpcomingSession = upcomingSessions[0];
   const firstUpcomingActivity = firstUpcomingSession

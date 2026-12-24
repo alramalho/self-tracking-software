@@ -154,28 +154,25 @@ export function PlanProgressStrip({ plan, entries }: PlanProgressStripProps) {
   const week = plan.progress?.weeks?.find((w) =>
     isSameWeek(new Date(w.startDate), new Date()),
   );
-  if (!week || !plan.progress?.achievement) return null;
+  if (!plan.progress?.achievement) return null;
   const progress = streakProgress(plan.progress);
   const habitAchieved = progress.stage === "Lifestyle";
-  const max =
-    typeof week.plannedActivities === "number"
+  const fallbackMax =
+    typeof week?.plannedActivities === "number"
       ? week.plannedActivities
-      : (week.plannedActivities?.length ?? 0);
-  const completed = new Set(
-    (week.completedActivities ?? []).map((e) => dayKey(e.datetime)),
-  ).size;
+      : (week?.plannedActivities?.length ?? 0);
   const weekEntries =
     entries ??
-    (week.completedActivities ?? []).map((e) => ({
+    (week?.completedActivities ?? []).map((e) => ({
       activityId: e.activityId,
       datetime: e.datetime,
       deletedAt: e.deletedAt,
     }));
-  const weekStatus = planWeekStatus({
+  const weekSummary = planWeekStatus({
     plan: {
       id: plan.id,
       outlineType: plan.outlineType,
-      timesPerWeek: max || plan.timesPerWeek,
+      timesPerWeek: fallbackMax || plan.timesPerWeek,
       createdAt: plan.createdAt,
       finishingDate: plan.finishingDate,
       isPaused: plan.isPaused,
@@ -185,7 +182,15 @@ export function PlanProgressStrip({ plan, entries }: PlanProgressStripProps) {
     },
     entries: weekEntries,
     unavailableDays,
-  }).status;
+  });
+  const max = weekSummary.target || fallbackMax;
+  if (!week && max <= 0) return null;
+  const completed = entries
+    ? weekSummary.doneDays
+    : new Set(
+        (week?.completedActivities ?? []).map((e) => dayKey(e.datetime)),
+      ).size;
+  const weekStatus = weekSummary.status;
   const weekIcon = weekStatus === "off_track" ? CircleX : weekStatus === "at_risk" ? TriangleAlert : undefined;
   const weekIconEmoji = weekStatus === "off_track" || weekStatus === "at_risk" ? undefined : "🔥";
   const weekIconColor =

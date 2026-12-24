@@ -949,6 +949,7 @@ export async function applyWorkoutReconciliations(
         workout.metadata,
       )?.difficulty;
       let activityEntryId: string | null = null;
+      let affectedActivityId: string | null = null;
       let entryHasPhotos = false;
       let createdActivity = false;
 
@@ -1016,6 +1017,7 @@ export async function applyWorkoutReconciliations(
           },
         });
         activityEntryId = entry.id;
+        affectedActivityId = entry.activityId;
         entryHasPhotos = getActivityEntryImageUrls(entry).length > 0;
         result.linked += 1;
       } else {
@@ -1052,7 +1054,19 @@ export async function applyWorkoutReconciliations(
           },
         });
         activityEntryId = entry.id;
+        affectedActivityId = targetActivity.id;
         result.imported += 1;
+      }
+
+      if (affectedActivityId) {
+        await transaction.plan.updateMany({
+          where: {
+            userId,
+            deletedAt: null,
+            activities: { some: { id: affectedActivityId } },
+          },
+          data: { progressCalculatedAt: null },
+        });
       }
 
       await transaction.healthWorkoutReconciliation.create({

@@ -361,6 +361,14 @@ export async function disconnectAppleHealth(
       .map((entry) => entry.activityEntry?.activityId)
       .filter((activityId): activityId is string => Boolean(activityId));
 
+    const affectedActivityIds = [
+      ...new Set(
+        importedEntries
+          .map((entry) => entry.activityEntry?.activityId)
+          .filter((activityId): activityId is string => Boolean(activityId)),
+      ),
+    ];
+
     if (importedEntryIds.length > 0) {
       await transaction.activityEntry.deleteMany({
         where: {
@@ -368,6 +376,16 @@ export async function disconnectAppleHealth(
           userId,
           source: APPLE_HEALTH_PROVIDER,
         },
+      });
+    }
+    if (affectedActivityIds.length > 0) {
+      await transaction.plan.updateMany({
+        where: {
+          userId,
+          deletedAt: null,
+          activities: { some: { id: { in: affectedActivityIds } } },
+        },
+        data: { progressCalculatedAt: null },
       });
     }
     if (createdActivityIds.length > 0) {

@@ -24,6 +24,7 @@ import { QuickTrackDrawer } from "@/features/activities/QuickTrackDrawer";
 import { MetricLogger } from "@/features/metrics/MetricLogger";
 import { VoiceLogDrawer } from "@/features/voice-log/VoiceLogDrawer";
 import { usePendingVoiceLog } from "@/features/voice-log/usePendingVoiceLog";
+import { Fade } from "@/features/messages/chrome/Fade";
 import { PlanCard } from "./PlanCard";
 
 export default function PlansScreen() {
@@ -141,19 +142,44 @@ export default function PlansScreen() {
 
         <View
           style={{
+            height: 1,
+            backgroundColor: c.border,
+            opacity: 0.65,
+            marginTop: 6,
+          }}
+        />
+
+        <View
+          style={{
             flexDirection: "row",
             alignItems: "center",
             justifyContent: "space-between",
-            marginTop: 4,
+            paddingHorizontal: 2,
+            marginTop: 2,
           }}
         >
-          <Text style={{ color: c.text, fontSize: 18, fontWeight: "700" }}>
-            Plans
+          <Text style={{ color: c.muted, fontSize: 13, fontWeight: "600" }}>
+            Plans{sorted.length > 0 ? ` · ${visible.length}` : ""}
           </Text>
-          {sorted.length > 0 && (
-            <Text style={{ color: c.muted, fontSize: 13 }}>
-              {visible.length} active
-            </Text>
+          {sorted.some(
+            (p) =>
+              p.archivedAt ||
+              (p.finishingDate && new Date(p.finishingDate) < new Date()),
+          ) && (
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => setOld(!old)}
+              hitSlop={8}
+              style={({ pressed }) => ({
+                minHeight: 28,
+                justifyContent: "center",
+                opacity: pressed ? 0.6 : 1,
+              })}
+            >
+              <Text style={{ color: c.muted, fontSize: 13, fontWeight: "500" }}>
+                {old ? "Hide archived" : "Archived"}
+              </Text>
+            </Pressable>
           )}
         </View>
 
@@ -190,52 +216,41 @@ export default function PlansScreen() {
             style={{
               width: tileSize,
               aspectRatio: 1,
-              borderWidth: 2,
+              borderWidth: 1.5,
               borderStyle: "dashed",
               borderColor: c.border,
               alignItems: "center",
               justifyContent: "center",
-              borderRadius: 8,
+              borderRadius: 12,
             }}
           >
-            <Text style={{ fontSize: 40, color: c.muted }}>＋</Text>
+            <Text style={{ fontSize: 32, color: c.muted }}>＋</Text>
           </Pressable>
         </Reveal>
         <Status error={reorder.error} />
         {sorted.length === 0 && !plans.isPending && (
           <Copy>You haven't created any plans yet.</Copy>
         )}
-        {sorted.some(
-          (p) =>
-            p.archivedAt ||
-            (p.finishingDate && new Date(p.finishingDate) < new Date()),
-        ) && (
-          <Pressable
-            accessibilityRole="button"
-            onPress={() => setOld(!old)}
-            style={{
-              alignSelf: "center",
-              minHeight: 44,
-              justifyContent: "center",
-              paddingHorizontal: 12,
-            }}
-          >
-            <Text style={{ color: c.muted, fontSize: 14, fontWeight: "500" }}>
-              {old ? "Hide old & archived plans" : "Show old & archived plans"}
-            </Text>
-          </Pressable>
-        )}
         {plan && (
-          <PlanCard
-            key={plan.id}
-            plan={plan}
-            entries={entries.data ?? []}
-            own
-            premium
-            detail
-          />
+          <View style={{ marginTop: 10 }}>
+            <PlanCard
+              key={plan.id}
+              plan={plan}
+              entries={entries.data ?? []}
+              own
+              premium
+              detail
+            />
+          </View>
         )}
       </Screen>
+
+      <Fade
+        color={c.bg}
+        toward="bottom"
+        height={56}
+        style={{ position: "absolute", left: 0, right: 0, bottom: 0 }}
+      />
 
       <QuickTrackButton
         pending={!!pendingVoice.draft}

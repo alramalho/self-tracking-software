@@ -792,6 +792,13 @@ async function disconnectGarminLocally(
       .filter((entry) => entry.createdActivity)
       .map((entry) => entry.activityEntry?.activityId)
       .filter((value): value is string => Boolean(value));
+    const affectedActivityIds = [
+      ...new Set(
+        importedEntries
+          .map((entry) => entry.activityEntry?.activityId)
+          .filter((value): value is string => Boolean(value)),
+      ),
+    ];
     if (importedEntryIds.length) {
       await transaction.activityEntry.deleteMany({
         where: {
@@ -801,6 +808,16 @@ async function disconnectGarminLocally(
             in: [GARMIN_HEALTH_PROVIDER, `${GARMIN_HEALTH_PROVIDER}_linked`],
           },
         },
+      });
+    }
+    if (affectedActivityIds.length) {
+      await transaction.plan.updateMany({
+        where: {
+          userId,
+          deletedAt: null,
+          activities: { some: { id: { in: affectedActivityIds } } },
+        },
+        data: { progressCalculatedAt: null },
       });
     }
     if (createdActivityIds.length) {
