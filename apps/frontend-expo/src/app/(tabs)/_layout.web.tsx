@@ -1,8 +1,8 @@
 import { Tabs } from "expo-router";
 import {
   Home,
-  CirclePlus,
-  ChartNoAxesCombined,
+  Target,
+  Plus,
   UserRound,
 } from "lucide-react-native";
 import { Image } from "react-native";
@@ -29,8 +29,8 @@ export default function WebTabs() {
       {(
         [
           ["index", "Home", Home],
-          ["plans", "Track", CirclePlus],
-          ["metrics", "Metrics", ChartNoAxesCombined],
+          ["plans", "Plans", Target],
+          ["add", "Add", Plus],
           ["coach", "Coach", null],
           ["profile", "Profile", UserRound],
         ] as const

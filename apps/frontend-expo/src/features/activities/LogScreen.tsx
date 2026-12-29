@@ -1,29 +1,23 @@
 import { radii } from "@/components/radii";
 import { useRefresh } from "@/data/useRefresh";
-import { ChevronLeft, Pencil, Plus } from "lucide-react-native";
+import { Pencil, Plus } from "lucide-react-native";
 import { useEffect, useMemo, useState } from "react";
 import { Pressable, View, useWindowDimensions } from "react-native";
 import { Text } from "@/components/typography/Text";
 import { useLocalSearchParams, router } from "expo-router";
-import { useActivities, useEntries, useMetrics } from "@/data/queries";
-import { IconButton, Screen, Status, useColors } from "@/components/ui";
-import { goBack } from "@/core/navigation";
+import { useActivities, useEntries } from "@/data/queries";
+import { Screen, Status, useColors } from "@/components/ui";
 import type { Activity } from "@/core/types";
 import { Logger } from "./Logger";
 import { ActivityEditor } from "./ActivityEditor";
-import { QuickTrackButton } from "./QuickTrackButton";
-import { QuickTrackDrawer } from "./QuickTrackDrawer";
-import { MetricLogger } from "@/features/metrics/MetricLogger";
 import { VoiceLogDrawer } from "@/features/voice-log/VoiceLogDrawer";
+import { VoiceMicButton } from "@/features/voice-log/VoiceMicButton";
 import { usePendingVoiceLog } from "@/features/voice-log/usePendingVoiceLog";
 import { OfflineBanner } from "@/features/offline/OfflineBanner";
 import { OfflineStatus } from "@/features/offline/OfflineStatus";
-import { sortActivitiesByRecency } from "./recency";
-import type { LogScreenProps } from "./types";
-export default function LogScreen({ showBack = false }: LogScreenProps = {}) {
+export default function LogScreen() {
   const activities = useActivities();
   const entries = useEntries();
-  const metrics = useMetrics();
   const c = useColors();
   const { refresh, refreshing } = useRefresh("activities", "activity-entries");
   const { width } = useWindowDimensions();
@@ -31,8 +25,6 @@ export default function LogScreen({ showBack = false }: LogScreenProps = {}) {
   const tileWidth = (Math.min(width, 672) - 32 - (cols - 1) * 16) / cols;
   const [selected, setSelected] = useState<Activity>();
   const [editing, setEditing] = useState<Activity | null>();
-  const [quickTrackOpen, setQuickTrackOpen] = useState(false);
-  const [checkinOpen, setCheckinOpen] = useState(false);
   const [voiceLogOpen, setVoiceLogOpen] = useState(false);
   const pendingVoice = usePendingVoiceLog();
   const { activityId, date } = useLocalSearchParams<{
@@ -44,22 +36,20 @@ export default function LogScreen({ showBack = false }: LogScreenProps = {}) {
       setSelected(activities.data.find((a) => a.id === activityId));
     }
   }, [activityId, activities.data]);
-  const sorted = useMemo(
-    () => sortActivitiesByRecency(activities.data ?? [], entries.data ?? []),
-    [activities.data, entries.data],
-  );
+  const sorted = useMemo(() => {
+    const counts = new Map<string, number>();
+    entries.data
+      ?.filter((e) => !e.deletedAt && e.activityId)
+      .forEach((e) =>
+        counts.set(e.activityId!, (counts.get(e.activityId!) ?? 0) + 1),
+      );
+    return [...(activities.data ?? [])]
+      .filter((a) => !a.deletedAt)
+      .sort((a, b) => (counts.get(b.id) ?? 0) - (counts.get(a.id) ?? 0));
+  }, [activities.data, entries.data]);
   return (
     <View style={{ flex: 1 }}>
-    <Screen
-      title={showBack ? "Activities" : undefined}
-      leading={
-        showBack ? (
-          <IconButton label="Back" icon={ChevronLeft} onPress={goBack} />
-        ) : undefined
-      }
-      onRefresh={refresh}
-      refreshing={refreshing}
-    >
+    <Screen onRefresh={refresh} refreshing={refreshing}>
       <OfflineBanner message="Offline · logs save on this phone and sync later" />
       <Status
         loading={activities.isPending}
@@ -176,27 +166,7 @@ export default function LogScreen({ showBack = false }: LogScreenProps = {}) {
         />
       )}
     </Screen>
-    <QuickTrackButton
-      pending={!!pendingVoice.draft}
-      onPress={() => setQuickTrackOpen(true)}
-    />
-    {quickTrackOpen && (
-      <QuickTrackDrawer
-        activities={activities.data ?? []}
-        entries={entries.data ?? []}
-        pendingVoice={!!pendingVoice.draft}
-        hasMetrics={!!metrics.data?.length}
-        onVoiceNote={() => setVoiceLogOpen(true)}
-        onCheckIn={() => {
-          if (metrics.data?.length) setCheckinOpen(true);
-          else router.push("/(tabs)/metrics");
-        }}
-        onSelectActivity={setSelected}
-        onCreateActivity={() => setEditing(null)}
-        onClose={() => setQuickTrackOpen(false)}
-      />
-    )}
-    {checkinOpen && <MetricLogger onClose={() => setCheckinOpen(false)} />}
+    <VoiceMicButton pending={!!pendingVoice.draft} onPress={() => setVoiceLogOpen(true)} />
     {voiceLogOpen && (
       <VoiceLogDrawer
         autoStart

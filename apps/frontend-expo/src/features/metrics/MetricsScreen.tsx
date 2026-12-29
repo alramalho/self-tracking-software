@@ -5,7 +5,8 @@ import { useEffect, useMemo, useState } from "react";
 import { Pressable, ScrollView, View } from "react-native";
 import { router, useLocalSearchParams } from "expo-router";
 import { Text } from "@/components/typography/Text";
-import { Plus, HeartPulse } from "lucide-react-native";
+import { ChevronLeft, Plus, HeartPulse } from "lucide-react-native";
+import { goBack } from "@/core/navigation";
 import {
   Button,
   Copy,
@@ -174,6 +175,7 @@ export default function MetricsScreen() {
     <Screen
       testID="metrics-screen"
       title="Metrics"
+      leading={<IconButton label="Back" icon={ChevronLeft} onPress={goBack} />}
       actions={
         <IconButton
           label="Manage health data"

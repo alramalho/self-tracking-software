@@ -46,6 +46,7 @@ import {
 import { Heatmap } from "../plans/Heatmap";
 import { FeedCard } from "../timeline/FeedCard";
 import { EntryEditor } from "../activities/EntryEditor";
+import { CheckinsCard, HealthCard } from "./PrivateCards";
 import { ProfileHeader } from "./ProfileHeader";
 import { ProfilePlanCard } from "./ProfilePlanCard";
 import type { ActivityEntry, User } from "@/core/types";
@@ -258,6 +259,17 @@ export default function ProfileScreen({ username }: ProfileScreenProps) {
                       current={current.data}
                     />
                   </Reveal>
+                  {own && (
+                    // Only on your own profile: compact 2-up private tiles so plans + activity stay above the fold.
+                    <Reveal
+                      id="profile-private"
+                      delay={40}
+                      style={{ flexDirection: "row", gap: 10 }}
+                    >
+                      <CheckinsCard />
+                      <HealthCard />
+                    </Reveal>
+                  )}
                   <View
                     accessibilityRole="tablist"
                     style={{
